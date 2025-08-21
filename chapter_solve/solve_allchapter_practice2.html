@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>챕터별 문제풀이 - 연습모드2</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 text-gray-800 p-6">
+  <main class="max-w-2xl mx-auto bg-white p-6 rounded shadow">
+    <!-- 타이머 및 시작 선택 -->
+    <div class="flex justify-between items-center mb-4">
+      <div>
+        <label class="mr-2 font-medium">풀이 시간:</label>
+        <select id="timeSelect" class="border px-2 py-1 rounded">
+          <option value="0">무제한</option>
+          <option value="30">30분</option>
+          <option value="50">50분</option>
+        </select>
+        <button onclick="startTimer()" class="ml-2 bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700">시작</button>
+        <button onclick="stopTimer()" class="ml-2 bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600">멈춤</button>
+      </div>
+      <div id="timer" class="text-red-600 font-bold text-lg"></div>
+    </div>
+
+    <style>
+      #questionDetail p { margin-bottom: 12px; }
+    </style>
+
+    <h2 id="questionNumber" class="text-xl font-semibold mb-4"></h2>
+    <p id="questionText" class="mb-2 text-lg"></p>
+    <div id="questionDetail" class="mb-4 text-sm text-gray-600 hidden"></div>
+    <form id="choicesForm" class="space-y-2 mb-4"></form>
+
+    <!-- 정답 확인/ 해설 보기 -->
+    <button type="button" onclick="checkAnswer()" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">정답 확인</button>
+    <div id="result" class="mt-4 text-lg font-bold hidden"></div>
+
+    <button type="button" id="explainBtn" onclick="showExplanation()" class="mt-4 bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700">해설 보기</button>
+    <div id="source" class="mt-2 bg-gray-100 border-l-4 border-gray-400 p-3 text-gray-700 hidden"></div>
+    <div id="explanation" class="mt-2 bg-yellow-100 border-l-4 border-yellow-500 p-3 text-yellow-800 whitespace-pre-line hidden"></div>
+    <div id="keypoint" class="mt-2 bg-green-100 border-l-4 border-green-500 p-3 text-green-800 hidden"></div>
+
+    <div class="mt-4 flex items-center justify-between">
+      <!-- 신고 버튼 -->
+      <button type="button" onclick="goToBoardReport()" class="bg-rose-500 text-white px-4 py-2 rounded hover:bg-rose-600">
+        오류·질문 신고
+      </button>
+
+      <!-- 임시 저장 버튼 -->
+      <div class="text-right">
+        <button onclick="saveProgressManual()" class="bg-yellow-500 text-white px-4 py-2 rounded hover:bg-yellow-600">임시 저장</button>
+        <span id="saveMessage" class="ml-2 text-green-600 hidden">✔ 저장되었습니다</span>
+      </div>
+    </div>
+
+    <!-- 문제 이동 버튼 -->
+    <div class="mt-6 flex justify-between items-center">
+      <button type="button" id="prevBtn" class="bg-gray-200 px-4 py-2 rounded hover:bg-gray-300" onclick="goToPrev()">← 이전 문제</button>
+      <button onclick="window.location.href='../index.html'" class="bg-gray-700 text-white px-5 py-2 rounded hover:bg-gray-800">홈으로 돌아가기</button>
+      <button type="button" id="nextBtn" class="bg-gray-200 px-4 py-2 rounded hover:bg-gray-300" onclick="goToNext()">다음 문제 →</button>
+    </div>
+  </main>
+
+  <script>
+    /* ============================
+       이어풀기 슬러그/키/시그니처
+       ============================ */
+    const MODE_SLUG = "solve_allchapter_practice2";
+    const CHAPTER_NAME = "allchapter"; // ✅ 챕터명 저장
+    function getProgressKey() {
+      return `hrmProgress_${MODE_SLUG}`;
+    }
+    function getProblemsCacheKey(sig) {
+      return `hrmProblems_${MODE_SLUG}_${sig}`;
+    }
+    function getSig() {
+      const problems = window.problems || [];
+      const len = problems.length;
+      const first = len ? (problems[0].number ?? problems[0].id ?? problems[0].uid ?? 1) : 0;
+      const last  = len ? (problems[len-1].number ?? problems[len-1].id ?? problems[len-1].uid ?? len) : 0;
+      return `${len}_${first}_${last}`;
+    }
+
+    /* ============================
+       데이터/상태
+       ============================ */
+    // 1) 세션에서 불러오고, 비어있으면 로컬 캐시 폴백
+    let problems = JSON.parse(sessionStorage.getItem("selectedProblems") || "[]");
+    if (!Array.isArray(problems) || problems.length === 0) {
+      const keys = Object.keys(localStorage).filter(k => k.startsWith(`hrmProblems_${MODE_SLUG}_`));
+      if (keys.length) {
+        const latestKey = keys.sort().pop();
+        try {
+          const cached = JSON.parse(localStorage.getItem(latestKey) || "[]");
+          if (Array.isArray(cached) && cached.length) {
+            problems = cached;
+            sessionStorage.setItem("selectedProblems", JSON.stringify(problems));
+          }
+        } catch { /* 무시 */ }
+      }
+    }
+
+    let currentNumber = 1;                 // 1-based index
+    let selectedByQ = {};                  // { [idx:1-based]: number[] of 1-based choices }
+    let explainedByQ = {};                 // { [idx]: boolean } - 해설보기 버튼 사용 여부(선택)
+    let timerInterval = null;
+    let remainingTime = null;              // seconds or null
+    let autosaveTick = 0;
+
+    if (!problems || problems.length === 0) {
+      document.body.innerHTML = "<div class='text-center mt-12 text-xl text-red-600'>문제가 없습니다.<br>다시 챕터/편을 선택해주세요.</div>";
+    }
+
+    /* ============================
+       렌더링
+       ============================ */
+    function loadProblem() {
+      const problem = problems[currentNumber - 1];
+      if (!problem) return;
+
+      document.getElementById("questionNumber").textContent =
+        `문제 ${currentNumber}` + (problem.number ? ` (원문 #${problem.number})` : "");
+      document.getElementById("questionText").textContent = problem.question || "(문항 텍스트 없음)";
+
+      // 상세
+      const detailEl = document.getElementById("questionDetail");
+      if (Array.isArray(problem.detail) && problem.detail.length) {
+        detailEl.innerHTML = problem.detail.map(line => `<p>${line}</p>`).join('');
+        detailEl.classList.remove("hidden");
+      } else if (typeof problem.detail === "string" && problem.detail.trim() !== "") {
+        detailEl.innerHTML = `<p>${problem.detail}</p>`;
+        detailEl.classList.remove("hidden");
+      } else {
+        detailEl.classList.add("hidden");
+        detailEl.innerHTML = "";
+      }
+
+      // 정답 메타
+      const answers = Array.isArray(problem.answer) ? problem.answer.map(Number) : [Number(problem.answer)];
+      const inputType = (problem.answerType === "all" || answers.length > 1) ? "checkbox" : "radio";
+
+      // 선택지
+      const form = document.getElementById("choicesForm");
+      form.innerHTML = "";
+      const choices = Array.isArray(problem.choices) ? problem.choices : [];
+      choices.forEach((choice, i) => {
+        const val = i + 1; // 1-based
+        const id = `q${currentNumber}_c${val}`;
+        const saved = new Set(selectedByQ[currentNumber] || []);
+        const checked = saved.has(val) ? "checked" : "";
+        form.innerHTML += `
+          <div class="flex items-center">
+            <input type="${inputType}" id="${id}" name="answer" value="${val}" class="mr-2" ${checked}
+                   onchange="onPick(${val}, this.checked)">
+            <label for="${id}">${choice}</label>
+          </div>`;
+      });
+
+      // 결과/해설 초기화 (이전 상태 반영)
+      const resultEl = document.getElementById("result");
+      resultEl.textContent = "";
+      resultEl.classList.add("hidden");
+
+      const srcEl = document.getElementById("source");
+      const expEl = document.getElementById("explanation");
+      const kpEl  = document.getElementById("keypoint");
+      srcEl.classList.add("hidden");
+      expEl.classList.add("hidden");
+      kpEl.classList.add("hidden");
+      document.getElementById("explainBtn").disabled = false;
+
+      if (explainedByQ[currentNumber]) {
+        // 해설 펼쳐진 상태 복구
+        renderExplanation(problem);
+      }
+
+      // 이동 버튼
+      document.getElementById("prevBtn").disabled = currentNumber <= 1;
+      const nextBtn = document.getElementById("nextBtn");
+      if (currentNumber === problems.length) {
+        nextBtn.textContent = "처음으로";
+        nextBtn.onclick = goToFirst;
+      } else {
+        nextBtn.textContent = "다음 문제 →";
+        nextBtn.onclick = goToNext;
+      }
+
+      saveProgress();
+    }
+
+    function onPick(val, isChecked) {
+      const prev = new Set(selectedByQ[currentNumber] || []);
+      if (isChecked) prev.add(val);
+      else prev.delete(val);
+      selectedByQ[currentNumber] = Array.from(prev).sort((a,b)=>a-b);
+      saveProgress();
+    }
+
+    function goToPrev() {
+      if (currentNumber > 1) {
+        currentNumber--;
+        loadProblem();
+      }
+    }
+    function goToNext() {
+      if (currentNumber < problems.length) {
+        currentNumber++;
+        loadProblem();
+      }
+    }
+    function goToFirst() {
+      currentNumber = 1;
+      loadProblem();
+    }
+
+    function goToBoardReport() {
+      const problem = problems[currentNumber - 1];
+      if (!problem) return;
+      const params = new URLSearchParams({
+        year: problem.year || "",
+        round: problem.round || "",
+        mode: "practice2",
+        number: problem.number || String(currentNumber)
+      });
+      window.location.href = `../board.html?${params.toString()}`;
+    }
+
+    /* ============================
+       채점/해설
+       ============================ */
+    function gradeAnswer(selectedValues, question) {
+      const answers = Array.isArray(question.answer) ? question.answer.map(Number) : [Number(question.answer)];
+      const correctSet = new Set(answers);
+      const type = question.answerType || 'all';
+      const picked = (Array.isArray(selectedValues) ? selectedValues : [selectedValues]).map(Number);
+
+      if (type === 'any') return picked.some(v => correctSet.has(v));
+      return picked.length === correctSet.size && picked.every(v => correctSet.has(v));
+    }
+
+    function checkAnswer() {
+      const problem = problems[currentNumber - 1];
+      const resultEl = document.getElementById("result");
+      const picked = selectedByQ[currentNumber] || [];
+
+      if (picked.length === 0) {
+        resultEl.textContent = "⚠ 정답을 선택해주세요.";
+        resultEl.className = "mt-4 text-base font-bold text-red-600";
+        resultEl.classList.remove("hidden");
+        return;
+      }
+
+      const isCorrect = gradeAnswer(picked, problem);
+      const answers = Array.isArray(problem.answer) ? problem.answer.map(Number) : [Number(problem.answer)];
+      const correctText = answers.map(a => (problem.choices?.[a-1] ?? `보기 ${a}`)).join(" / ");
+
+      resultEl.classList.remove("hidden");
+      if (isCorrect) {
+        resultEl.className = "mt-4 text-base font-bold bg-blue-100 border-l-4 border-blue-500 p-3 text-blue-800";
+        resultEl.textContent = `✅ 정답입니다! 〈정답〉 ${correctText}`;
+      } else {
+        resultEl.className = "mt-4 text-base font-bold bg-red-100 border-l-4 border-red-500 p-3 text-red-800";
+        resultEl.textContent = `❌ 오답입니다. 〈정답〉 ${correctText}`;
+      }
+
+      // 로그와 진행 저장
+      const logKey = `hrmAnswerLog_${MODE_SLUG}_${getSig()}`;
+      const answerLog = JSON.parse(localStorage.getItem(logKey) || "{}");
+      answerLog[currentNumber] = { selected: picked, correct: isCorrect, ts: Date.now() };
+      localStorage.setItem(logKey, JSON.stringify(answerLog));
+      saveProgress();
+    }
+
+    function renderExplanation(problem) {
+      const sourceEl = document.getElementById("source");
+      const explanationEl = document.getElementById("explanation");
+      const keypointEl = document.getElementById("keypoint");
+
+      const src = problem.source || "";
+      if (src) {
+        sourceEl.textContent = `〈교재〉 ${src}`;
+        sourceEl.classList.remove("hidden");
+      } else {
+        sourceEl.classList.add("hidden");
+      }
+
+      explanationEl.classList.remove("hidden");
+      if (typeof problem.explanation === "string") {
+        explanationEl.innerHTML = problem.explanation;
+      } else {
+        const arr = Array.isArray(problem.explanation) ? problem.explanation : [];
+        explanationEl.innerHTML = `〈해설〉<br>${arr.join("<br>")}`;
+      }
+
+      const kp = Array.isArray(problem.keypoint) ? problem.keypoint : [];
+      if (kp.length > 0) {
+        keypointEl.innerHTML = `
+          <strong>〈핵심 포인트〉</strong>
+          <div class="mt-1 space-y-2">
+            ${kp.map(item => `<div>${item}</div>`).join("")}
+          </div>`;
+        keypointEl.classList.remove("hidden");
+      } else {
+        keypointEl.classList.add("hidden");
+      }
+    }
+
+    function showExplanation() {
+      const problem = problems[currentNumber - 1];
+      renderExplanation(problem);
+      explainedByQ[currentNumber] = true;
+      saveProgress();
+    }
+
+    /* ============================
+       이어풀기 저장/복구
+       ============================ */
+    function saveProgress() {
+      const timerDisplay = document.getElementById("timer");
+      let remSec = null;
+      if (timerDisplay && timerDisplay.textContent && timerDisplay.textContent.includes(":")) {
+        const m = timerDisplay.textContent.match(/(\d{2}):(\d{2})/);
+        if (m) remSec = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+      }
+      const sig = getSig();
+      const nowTs = Date.now();
+      const payload = {
+        mode: "practice2",               // ✅ 홈 resumeProgress와 호환되도록 추가
+        slug: MODE_SLUG,
+        chapter: CHAPTER_NAME,           // ✅ 챕터 저장
+        sig,
+        current: currentNumber,
+        selectedMinutes: document.getElementById("timeSelect")?.value || "0",
+        remainingTime: remSec,           // null이면 무제한/미시작
+        picks: selectedByQ,              // 질문별 선택 보기(1-based 배열)
+        explained: explainedByQ,         // 질문별 해설 펼침 여부
+        timestamp: nowTs,                // ✅ index.html이 인식하는 최신성 기준
+        ts: nowTs                        // (호환용) 기존 값도 같이 저장
+      };
+      localStorage.setItem(getProgressKey(), JSON.stringify(payload));
+
+      // ✅ 문제셋도 로컬 캐시에 저장 (세션 날아가도 복구 가능)
+      try {
+        localStorage.setItem(getProblemsCacheKey(sig), JSON.stringify(problems));
+      } catch { /* 무시 */ }
+    }
+
+    function saveProgressManual() {
+      saveProgress();
+      const msg = document.getElementById("saveMessage");
+      msg.classList.remove("hidden");
+      setTimeout(() => msg.classList.add("hidden"), 2000);
+    }
+
+    function restoreProgressIfAny() {
+      const raw = localStorage.getItem(getProgressKey());
+      if (!raw) return;
+      try {
+        const saved = JSON.parse(raw);
+        if (saved.sig && saved.sig !== getSig()) return;  // 문제셋 달라지면 무시
+
+        if (typeof saved.current === "number" && saved.current >= 1 && saved.current <= problems.length) {
+          currentNumber = saved.current;
+        }
+        if (saved.picks && typeof saved.picks === "object") {
+          selectedByQ = saved.picks;
+        }
+        if (saved.explained && typeof saved.explained === "object") {
+          explainedByQ = saved.explained;
+        }
+
+        // 타이머 설정/복구
+        const timeSelect = document.getElementById("timeSelect");
+        if (timeSelect && saved.selectedMinutes) {
+          timeSelect.value = String(saved.selectedMinutes);
+        }
+        if (saved.selectedMinutes === "0") {
+          document.getElementById("timer").textContent = "⏳ 무제한";
+          remainingTime = null;
+        } else if (typeof saved.remainingTime === "number") {
+          remainingTime = saved.remainingTime;
+          startTimer(); // 남은 시간이 있으면 자동 재시작
+        }
+      } catch (e) {
+        // 무시
+      }
+    }
+
+    window.addEventListener("beforeunload", saveProgress);
+
+    /* ============================
+       타이머
+       ============================ */
+    function startTimer() {
+      const selected = document.getElementById("timeSelect").value;
+      const timerDisplay = document.getElementById("timer");
+      if (timerInterval) clearInterval(timerInterval);
+
+      if (selected === "0") {
+        timerDisplay.textContent = "⏳ 무제한";
+        remainingTime = null;
+        saveProgress();
+        return;
+      }
+
+      let totalSeconds = remainingTime !== null ? remainingTime : parseInt(selected, 10) * 60;
+
+      timerInterval = setInterval(() => {
+        const min = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+        const sec = String(totalSeconds % 60).padStart(2, '0');
+        timerDisplay.textContent = `⏰ ${min}:${sec}`;
+        totalSeconds -= 1;
+
+        // 5초마다 자동저장
+        autosaveTick = (autosaveTick + 1) % 5;
+        if (autosaveTick === 0) {
+          remainingTime = Math.max(totalSeconds, 0);
+          saveProgress();
+        }
+
+        if (totalSeconds < 0) {
+          clearInterval(timerInterval);
+          remainingTime = null;
+          alert("⏰ 시간이 종료되었습니다. 결과 페이지로 이동합니다.");
+          // 끝났으니 진행상태는 정리
+          localStorage.removeItem(getProgressKey());
+          window.location.href = "result.html";
+        } else {
+          remainingTime = totalSeconds;
+        }
+      }, 1000);
+    }
+
+    function stopTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        const timerDisplay = document.getElementById("timer");
+        if (!timerDisplay.textContent.includes("정지됨")) {
+          timerDisplay.textContent += " ⏸️ (정지됨)";
+        }
+        saveProgress();
+      }
+    }
+
+    /* ============================
+       onload
+       ============================ */
+    window.onload = function () {
+      if (!problems || problems.length === 0) return;
+      restoreProgressIfAny();
+      loadProblem();
+    };
+  </script>
+</body>
+</html>

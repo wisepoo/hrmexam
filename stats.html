@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>학습통계 · 필터 & 정답률 차트</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-100 text-gray-800 p-6">
+  <main class="max-w-7xl mx-auto bg-white p-6 rounded shadow">
+    <div class="flex items-center justify-between mb-4">
+      <h1 class="text-2xl font-bold flex items-center gap-2">
+        <span>📈</span><span>학습통계</span>
+      </h1>
+      <a href="./index.html"
+         class="inline-flex items-center gap-2 rounded-lg border px-4 py-2 shadow-sm hover:shadow transition
+                bg-gradient-to-r from-indigo-500 to-blue-600 text-white font-semibold">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+        </svg>
+        홈으로
+      </a>
+    </div>
+
+    <!-- 탭 -->
+    <div class="flex gap-2 mb-4">
+      <button id="tab-overview" class="px-3 py-2 rounded bg-gray-800 text-white"
+              onclick="activateTab('overview')">개요</button>
+      <button id="tab-attempts" class="px-3 py-2 rounded bg-gray-200 text-gray-800"
+              onclick="activateTab('attempts')">응시 이력</button>
+      <button id="tab-wrong" class="px-3 py-2 rounded bg-gray-200 text-gray-800"
+              onclick="activateTab('wrong')">오답노트</button>
+    </div>
+
+    <!-- 공통 필터 바 (회차/챕터) -->
+    <section class="mb-6">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-2">
+          <label class="text-sm text-gray-600">회차</label>
+          <select id="filter-exam" class="border rounded px-3 py-2">
+            <option value="__ALL__">전체</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="text-sm text-gray-600">챕터</label>
+          <select id="filter-chapter" class="border rounded px-3 py-2">
+            <option value="__ALL__">전체</option>
+          </select>
+        </div>
+        <button class="px-3 py-2 rounded border" onclick="resetFilters()">필터 초기화</button>
+      </div>
+    </section>
+
+    <!-- 패널: 개요 + 차트 -->
+    <section id="panel-overview">
+      <div id="overview-cards" class="grid md:grid-cols-3 gap-4 mb-6"></div>
+
+      <div class="bg-gray-50 rounded border p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-lg font-bold">정답률 추이 (라인 차트)</h2>
+          <span class="text-sm text-gray-500" id="chart-subtitle">전체 기준</span>
+        </div>
+        <canvas id="accChart" height="140"></canvas>
+        <div class="text-xs text-gray-500 mt-2">
+          * 선택한 <b>회차</b>와 <b>챕터</b> 필터에 따라 정답률(%)이 시간 순으로 표시됩니다.
+        </div>
+      </div>
+    </section>
+
+    <!-- 패널: 응시 이력 -->
+    <section id="panel-attempts" class="hidden">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-bold">응시 이력</h2>
+        <div class="flex gap-2">
+          <button class="px-3 py-1 rounded border" onclick="dedupeAndSave()">중복 정리</button>
+          <button class="px-3 py-1 rounded border" onclick="clearAttempts()">응시 이력 초기화</button>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="text-left px-3 py-2">시험</th>
+              <th class="text-left px-3 py-2">제출 회차</th>
+              <th class="text-left px-3 py-2">날짜</th>
+              <th class="text-left px-3 py-2">점수</th>
+              <th class="text-left px-3 py-2">상세</th>
+            </tr>
+          </thead>
+          <tbody id="attempts-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 패널: 오답노트 -->
+    <section id="panel-wrong" class="hidden">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-bold">오답노트</h2>
+        <div class="flex gap-2">
+          <button class="px-3 py-1 rounded border text-red-700" onclick="clearWrongNotes()">전체 삭제</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-3 mb-3 items-center">
+        <input id="wrong-q-filter" class="border px-3 py-2 rounded w-64" placeholder="문제/키워드 검색"
+               oninput="renderWrongNotes()">
+        <label class="text-sm text-gray-700 flex items-center gap-2 select-none">
+          <input type="checkbox" id="toggle-only-wrong" onchange="renderWrongNotes()"> 오답만 보기
+        </label>
+      </div>
+      <div id="wrong-list" class="space-y-3"></div>
+    </section>
+  </main>
+
+  <!-- Attempt Detail Modal -->
+  <div id="attempt-modal" class="fixed inset-0 bg-black/40 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[80vh] overflow-auto">
+      <div class="flex items-center justify-between p-4 border-b">
+        <h3 id="attempt-modal-title" class="text-lg font-bold">응시 상세</h3>
+        <button class="px-3 py-1 rounded border" onclick="closeAttemptModal()">닫기</button>
+      </div>
+      <div id="attempt-modal-body" class="p-4"></div>
+    </div>
+  </div>
+
+  <script>
+  /* ========= storage utils ========= */
+  function readJSON(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key) || fallback); }
+    catch (e) { return JSON.parse(fallback); }
+  }
+  function writeJSON(key, value) {
+    localStorage.setItem(key, JSON.stringify(value));
+  }
+  function getAttemptsRaw() { return readJSON('hrmResultsAll', '[]'); }
+  function getWrongNotesRaw() { return readJSON('hrmWrongNotes', '[]'); }
+
+  /* ========= tabs ========= */
+  function activateTab(name) {
+    const ids = ['overview','attempts','wrong'];
+    ids.forEach(id => {
+      const btn = document.getElementById('tab-' + id);
+      const panel = document.getElementById('panel-' + id);
+      if (!btn || !panel) return;
+      if (id === name) {
+        btn.classList.add('bg-gray-800','text-white');
+        btn.classList.remove('bg-gray-200','text-gray-800');
+        panel.classList.remove('hidden');
+      } else {
+        btn.classList.remove('bg-gray-800','text-white');
+        btn.classList.add('bg-gray-200','text-gray-800');
+        panel.classList.add('hidden');
+      }
+    });
+  }
+
+  /* ========= attempts (dedupe + numbering) ========= */
+  function getAttemptsDeduped() {
+    const raw = getAttemptsRaw();
+    const byId = new Map();
+    raw.forEach(a => {
+      const id = a?.submitId || `${a.finishedAt}-${a.year}-${a.round}-${a.mode}`;
+      const prev = byId.get(id);
+      if (!prev || new Date(a.finishedAt || a.date || 0) >= new Date(prev.finishedAt || prev.date || 0)) {
+        byId.set(id, a);
+      }
+    });
+    let arr = Array.from(byId.values());
+    arr.sort((a,b) => new Date(a.finishedAt || a.date || 0) - new Date(b.finishedAt || b.date || 0));
+    const merged = [];
+    for (const a of arr) {
+      const last = merged[merged.length - 1];
+      const key = `${a.year}-${a.round}-${a.mode}`;
+      if (last) {
+        const lastKey = `${last.year}-${last.round}-${last.mode}`;
+        const dt = Math.abs(new Date(a.finishedAt || a.date || 0) - new Date(last.finishedAt || last.date || 0));
+        if (key === lastKey && dt <= 2000) {
+          if (new Date(a.finishedAt || a.date || 0) >= new Date(last.finishedAt || last.date || 0)) {
+            merged[merged.length - 1] = a;
+          }
+          continue;
+        }
+      }
+      merged.push(a);
+    }
+    merged.sort((a,b) => new Date(b.finishedAt || b.date || 0) - new Date(a.finishedAt || a.date || 0));
+    return merged;
+  }
+
+  /* ========= filters ========= */
+  function buildFilters() {
+    const attempts = getAttemptsDeduped();
+    const exams = new Set();
+    const chapters = new Set();
+    attempts.forEach(a => {
+      exams.add(`${a.year}-${a.round}-${a.mode}`);
+      (a.answers || []).forEach(ans => { if (ans.chapter) chapters.add(ans.chapter); });
+    });
+    const examSel = document.getElementById('filter-exam');
+    const chSel = document.getElementById('filter-chapter');
+    // reset options
+    examSel.innerHTML = '<option value="__ALL__">전체</option>' + Array.from(exams).sort().map(k => `<option>${k}</option>`).join('');
+    chSel.innerHTML = '<option value="__ALL__">전체</option>' + Array.from(chapters).sort((a,b)=>{
+      const na = parseInt(String(a).replace(/[^0-9]/g,''))||0;
+      const nb = parseInt(String(b).replace(/[^0-9]/g,''))||0;
+      return na-nb;
+    }).map(c => `<option>${c}</option>`).join('');
+
+    examSel.onchange = onFilterChange;
+    chSel.onchange = onFilterChange;
+  }
+  function getFilterValues() {
+    return {
+      exam: (document.getElementById('filter-exam')?.value || '__ALL__'),
+      chapter: (document.getElementById('filter-chapter')?.value || '__ALL__')
+    };
+  }
+  function resetFilters() {
+    const e = document.getElementById('filter-exam');
+    const c = document.getElementById('filter-chapter');
+    if (e) e.value = '__ALL__';
+    if (c) c.value = '__ALL__';
+    onFilterChange();
+  }
+
+  function onFilterChange() {
+    renderOverview();   // KPI 갱신
+    renderAttempts();   // 테이블 갱신(필터 적용)
+    renderChart();      // 차트 갱신
+    renderWrongNotes(); // 검색/오답만은 유지, 회차/챕터 필터는 적용하지 않음(원하면 적용 가능)
+  }
+
+  /* ========= overview (KPI) ========= */
+  function renderOverview() {
+    const holder = document.getElementById('overview-cards');
+    const attempts = filterAttempts(getAttemptsDeduped());
+    const totalAttempts = attempts.length;
+    const best = attempts.reduce((m,a)=>Math.max(m, a.score || 0), 0);
+    const last = attempts[0]?.score ?? 0;
+
+    holder.innerHTML = [
+      {title:'총 응시 횟수(필터 적용)', value: totalAttempts + '회'},
+      {title:'최고 점수', value: best + '점'},
+      {title:'최근 점수', value: last + '점'}
+    ].map(card => `
+      <div class="p-4 bg-gray-50 rounded border">
+        <div class="text-sm text-gray-600">${card.title}</div>
+        <div class="text-2xl font-bold">${card.value}</div>
+      </div>
+    `).join('');
+  }
+
+  function filterAttempts(arr) {
+    const { exam, chapter } = getFilterValues();
+    return arr.filter(a => {
+      const matchExam = (exam === '__ALL__') ? true : (`${a.year}-${a.round}-${a.mode}` === exam);
+      if (!matchExam) return false;
+      if (chapter === '__ALL__') return true;
+      // 포함된 답변 중 해당 챕터가 1개 이상 있는 시도만 남김
+      return (a.answers || []).some(ans => String(ans.chapter) === String(chapter));
+    });
+  }
+
+  /* ========= attempts table ========= */
+  let __attemptsCache = [];
+  function renderAttempts() {
+    const body = document.getElementById('attempts-body');
+    const attempts = filterAttempts(getAttemptsDeduped());
+    __attemptsCache = attempts.slice();
+
+    if (!attempts.length) {
+      body.innerHTML = `<tr><td colspan="5" class="px-3 py-4 text-center text-gray-500">응시 이력이 없습니다.</td></tr>`;
+      return;
+    }
+
+    // 그룹별 회차 번호 부여
+    const groups = {};
+    attempts.forEach(a => {
+      const key = `${a.year}-${a.round}-${a.mode}`;
+      (groups[key] ||= []).push(a);
+    });
+    Object.values(groups).forEach(list => {
+      list.sort((x,y) => new Date(x.finishedAt || x.date || 0) - new Date(y.finishedAt || y.date || 0));
+      list.forEach((a, idx) => a.__attemptNo = idx + 1);
+    });
+
+    body.innerHTML = attempts.map((a, i) => {
+      const examKey = `${a.year ?? ''}-${a.round ?? ''}-${a.mode ?? ''}`;
+      const when = a.finishedAt ? new Date(a.finishedAt).toLocaleString() : (a.date || '');
+      const attemptNo = a.__attemptNo || 1;
+      return `
+        <tr class="border-b">
+          <td class="px-3 py-2">${examKey}</td>
+          <td class="px-3 py-2">${attemptNo}회차</td>
+          <td class="px-3 py-2">${when}</td>
+          <td class="px-3 py-2">${a.score ?? '-'}</td>
+          <td class="px-3 py-2">
+            <button class="px-2 py-1 rounded border" onclick="openAttemptByIndex(${i})">자세히</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function dedupeAndSave() {
+    const merged = getAttemptsDeduped();
+    writeJSON('hrmResultsAll', merged);
+    alert('중복 정리가 완료되었습니다.');
+    onFilterChange();
+  }
+
+  function openAttemptByIndex(idx) {
+    const a = __attemptsCache[idx];
+    if (!a) { alert('해당 응시 데이터를 찾을 수 없습니다.'); return; }
+    const title = document.getElementById('attempt-modal-title');
+    const body  = document.getElementById('attempt-modal-body');
+    const modal = document.getElementById('attempt-modal');
+
+    const examKey = `${a.year ?? ''}-${a.round ?? ''}-${a.mode ?? ''}`;
+    const when = a.finishedAt ? new Date(a.finishedAt).toLocaleString() : (a.date || '');
+    const score = a.score ?? '-';
+    const answers = Array.isArray(a.answers) ? a.answers : [];
+    const total = answers.length || 0;
+    const correctCnt = answers.filter(x => x?.isCorrect).length;
+    const pct = total ? Math.round((correctCnt / total) * 100) : 0;
+    const attemptNo = a.__attemptNo ?? 1;
+
+    const rows = answers.map(ans => {
+      const pid = ans?.problemId ?? '?';
+      const ch  = ans?.chapter ?? '';
+      const ua  = formatUserAnswer(ans?.userAnswer);
+      const ca  = formatCorrectAnswers(ans?.correctAnswers);
+      const ok  = ans?.isCorrect ? '⭕' : '❌';
+      return `
+        <tr class="border-b">
+          <td class="px-3 py-2 text-center">${pid}</td>
+          <td class="px-3 py-2">${ch}</td>
+          <td class="px-3 py-2">${ua}</td>
+          <td class="px-3 py-2">${ca}</td>
+          <td class="px-3 py-2 text-center">${ok}</td>
+        </tr>
+      `;
+    }).join('');
+
+    title.textContent = `응시 상세 · ${examKey} · ${attemptNo}회차`;
+    body.innerHTML = `
+      <div class="grid md:grid-cols-4 gap-3 mb-4">
+        <div class="p-3 bg-gray-50 rounded border">
+          <div class="text-xs text-gray-500">시험</div>
+          <div class="text-lg font-bold">${examKey}</div>
+        </div>
+        <div class="p-3 bg-gray-50 rounded border">
+          <div class="text-xs text-gray-500">제출 회차</div>
+          <div class="text-lg font-bold">${attemptNo}회차</div>
+        </div>
+        <div class="p-3 bg-gray-50 rounded border">
+          <div class="text-xs text-gray-500">제출 시각</div>
+          <div class="text-lg font-bold">${when}</div>
+        </div>
+        <div class="p-3 bg-gray-50 rounded border">
+          <div class="text-xs text-gray-500">점수 / 정답률</div>
+          <div class="text-lg font-bold">${score}점 · ${pct}%</div>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-3 py-2">문항</th>
+              <th class="px-3 py-2">챕터</th>
+              <th class="px-3 py-2">내 답</th>
+              <th class="px-3 py-2">정답</th>
+              <th class="px-3 py-2">정오</th>
+            </tr>
+          </thead>
+          <tbody>${rows || `<tr><td colspan="5" class="px-3 py-4 text-center text-gray-500">문항 데이터가 없습니다.</td></tr>`}</tbody>
+        </table>
+      </div>
+    `;
+
+    modal.classList.remove('hidden');
+  }
+  function closeAttemptModal() { document.getElementById('attempt-modal')?.classList.add('hidden'); }
+
+  function formatUserAnswer(ua) {
+    if (ua === null || ua === undefined) return '미응답';
+    if (Array.isArray(ua)) return ua.length ? ua.map(n => (Number(n) + 1)).join(', ') : '미응답';
+    const n = Number(ua); return isNaN(n) ? String(ua) : (n + 1);
+  }
+  function formatCorrectAnswers(ca) {
+    if (!Array.isArray(ca) || !ca.length) return '-';
+    return ca.map(n => (Number(n) + 1)).join(', ');
+  }
+  function clearAttempts() {
+    if (!confirm('응시 이력을 모두 삭제할까요?')) return;
+    localStorage.removeItem('hrmResultsAll');
+    onFilterChange();
+  }
+
+  /* ========= wrong notes ========= */
+  function renderWrongNotes() {
+    const holder = document.getElementById('wrong-list');
+    const q = (document.getElementById('wrong-q-filter')?.value || '').trim();
+    const onlyWrong = document.getElementById('toggle-only-wrong')?.checked;
+    let notes = getWrongNotesRaw();
+
+    if (q) {
+      const k = q.toLowerCase();
+      notes = notes.filter(n => {
+        const blob = [
+          n.question || '', n.keypoint || '', n.source || '',
+          n.explanation || n.explain || n.solution || '',
+          ...(n.choices || [])
+        ].join(' ').toLowerCase();
+        return blob.includes(k);
+      });
+    }
+    if (onlyWrong) {
+      notes = notes.filter(n => {
+        if (Array.isArray(n.correctAnswers)) {
+          if (Array.isArray(n.userAnswer)) {
+            const set = new Set(n.correctAnswers);
+            return n.userAnswer.some(u => !set.has(u)) || n.userAnswer.length !== n.correctAnswers.length;
+          }
+          return n.userAnswer === undefined || !n.correctAnswers.includes(n.userAnswer);
+        } else if (typeof n.correctAnswer === 'number') {
+          return n.userAnswer !== n.correctAnswer;
+        }
+        return true;
+      });
+    }
+
+    if (!notes.length) {
+      holder.innerHTML = `<div class="p-4 bg-gray-100 rounded">저장된 오답노트가 없습니다.</div>`;
+      return;
+    }
+
+    holder.innerHTML = notes.map((n, idx) => {
+      const when = n.savedAt ? new Date(n.savedAt).toLocaleString() : '';
+      const choiceLis = (n.choices || []).map((c, cIdx) => {
+        const isCorrect = Array.isArray(n.correctAnswers) ? n.correctAnswers.includes(cIdx) : (n.correctAnswer === cIdx);
+        const isUser    = Array.isArray(n.userAnswer)    ? n.userAnswer.includes(cIdx)    : (n.userAnswer === cIdx);
+        const cls = [isCorrect ? 'bg-green-100' : '', (isUser && !isCorrect) ? 'bg-red-100' : ''].join(' ');
+        return `<li class="pl-2 py-0.5 ${cls}"> ${c}</li>`;
+      }).join('');
+
+      const explanation = (n.explanation || n.explain || n.solution || n.commentary || '').toString().replace(/\n/g,'<br>');
+
+      return `
+        <div class="p-4 bg-white rounded shadow">
+          <button type="button" class="w-full text-left flex items-center justify-between"
+                  onclick="document.getElementById('wnote_${idx}').classList.toggle('hidden')">
+            <div>
+              <div class="font-bold">문제 ${n.problemId}</div>
+              ${n.source ? `<div class="text-xs text-gray-500">${n.source}</div>` : ''}
+            </div>
+            <span class="text-sm text-blue-600">▼</span>
+          </button>
+
+          <div id="wnote_${idx}" class="hidden mt-2">
+            <div class="whitespace-pre-line">${n.question || ''}</div>
+            ${choiceLis ? `<ul class="mt-2">${choiceLis}</ul>` : ''}
+
+            <div class="mt-2 bg-blue-50 p-2 rounded"><strong>정답:</strong>
+              ${Array.isArray(n.correctAnswers) && n.correctAnswers.length
+                ? n.correctAnswers.map(x => (Number(x)+1)).join(', ')
+                : (typeof n.correctAnswer === 'number' ? (Number(n.correctAnswer)+1) : (n.correctAnswerText || ''))}
+            </div>
+            ${explanation ? `<div class="mt-2 bg-yellow-50 p-2 rounded"><strong>해설:</strong><br>${explanation}</div>` : ''}
+            ${n.keypoint ? `<div class="mt-2 bg-green-50 p-2 rounded"><strong>핵심 포인트</strong><br>${n.keypoint}</div>` : ''}
+
+            <div class="mt-2 text-xs text-gray-500">저장일: ${when || '-'}</div>
+
+            <div class="mt-3 flex gap-2">
+              <!-- 문제 다시 보기 버튼 제거 요청에 따라 미표시 -->
+              <button class="px-3 py-1 rounded border text-red-700" onclick="deleteWrongNote(${n.problemId})">삭제</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function deleteWrongNote(problemId) {
+    const after = getWrongNotesRaw().filter(n => n.problemId !== problemId);
+    writeJSON('hrmWrongNotes', after);
+    renderWrongNotes();
+  }
+  function clearWrongNotes() {
+    if (!confirm('오답노트를 모두 삭제할까요?')) return;
+    localStorage.removeItem('hrmWrongNotes');
+    renderWrongNotes();
+  }
+
+  /* ========= chart ========= */
+  let chart;
+  function renderChart() {
+    const ctx = document.getElementById('accChart').getContext('2d');
+    const attempts = filterAttempts(getAttemptsDeduped()).slice().reverse(); // 오래된→최신 순
+    const { exam, chapter } = getFilterValues();
+    document.getElementById('chart-subtitle').textContent =
+      `${exam === '__ALL__' ? '전체 회차' : exam} / ${chapter === '__ALL__' ? '전체 챕터' : ('챕터 ' + chapter)}`;
+
+    const labels = [];
+    const data = [];
+    attempts.forEach(a => {
+      const answers = (a.answers || []);
+      const subset = (chapter === '__ALL__') ? answers : answers.filter(x => String(x.chapter) === String(chapter));
+      if (!subset.length) return;
+      const correct = subset.filter(x => x.isCorrect).length;
+      const rate = Math.round((correct / subset.length) * 100);
+      labels.push((a.date || (a.finishedAt ? a.finishedAt.slice(0,10) : '') ) + ` (#${a.__attemptNo || ''})`);
+      data.push(rate);
+    });
+
+    if (chart) { chart.destroy(); }
+    chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          label: '정답률(%)',
+          data,
+          fill: false,
+          tension: 0.25,
+          pointRadius: 3
+        }]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          y: { beginAtZero: true, max: 100, ticks: { stepSize: 20 } }
+        },
+        plugins: {
+          legend: { display: true },
+          tooltip: { enabled: true }
+        }
+      }
+    });
+  }
+
+  /* ========= init ========= */
+  document.addEventListener('DOMContentLoaded', () => {
+    buildFilters();
+    // 회차 번호 부여용: 한번 계산해 둠
+    const attempts = getAttemptsDeduped();
+    const groups = {};
+    attempts.forEach(a => { (groups[`${a.year}-${a.round}-${a.mode}`] ||= []).push(a); });
+    Object.values(groups).forEach(list => {
+      list.sort((x,y) => new Date(x.finishedAt || x.date || 0) - new Date(y.finishedAt || y.date || 0));
+      list.forEach((a, idx) => a.__attemptNo = idx + 1);
+    });
+
+    renderOverview();
+    renderAttempts();
+    renderWrongNotes();
+    renderChart();
+  });
+  </script>
+</body>
+</html>

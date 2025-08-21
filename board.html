@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Q&A · 오류 신고 게시판</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 text-gray-800">
+  <header class="bg-white shadow-sm sticky top-0 z-10">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center">
+      <div class="flex items-center gap-3">
+        <a href="index.html" class="text-blue-600 font-bold text-lg">HRM 전문가 역량시험</a>
+        <span class="text-gray-300">|</span>
+        <span class="font-semibold">Q&A · 오류 신고</span>
+      </div>
+      <div class="flex items-center gap-3 text-sm">
+        <a href="index.html" class="text-blue-600 hover:underline">홈으로</a>
+        <a href="stats.html" class="text-blue-600 hover:underline">학습통계</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6">
+
+    <!-- 로그인 안내(비로그인시 표시) -->
+    <div id="loginNotice" class="hidden mb-4 p-3 rounded bg-yellow-50 border border-yellow-200 text-sm text-yellow-800">
+      글 작성은 로그인 후 가능합니다. <a href="login.html" class="underline font-semibold">로그인하기</a>
+    </div>
+
+    <!-- Write Form (로그인 시에만 표시) -->
+    <section id="writeBox" class="bg-white rounded-xl shadow p-4 mb-6 hidden">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-semibold">글 작성</h2>
+        <span id="adminBadge" class="text-xs px-2 py-0.5 rounded bg-gray-100 text-gray-600 hidden">관리자 모드</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div class="md:col-span-1">
+          <label class="block text-sm font-medium mb-1">유형</label>
+          <select id="type" class="w-full border rounded px-3 py-2">
+            <option value="Q&A">Q&A</option>
+            <option value="오류 신고">오류 신고</option>
+            <option value="요청">요청</option>
+            <option value="공지">공지</option>
+          </select>
+        </div>
+
+        <div class="md:col-span-3">
+          <label class="block text-sm font-medium mb-1">제목</label>
+          <input id="title" class="w-full border rounded px-3 py-2" placeholder="제목을 입력하세요" />
+        </div>
+
+        <!-- 공지 전용 옵션 -->
+        <div id="noticeOpts" class="md:col-span-4 grid grid-cols-1 md:grid-cols-3 gap-3 hidden">
+          <div>
+            <label class="block text-sm font-medium mb-1">상단 고정 종료일</label>
+            <input id="pinUntil" type="date" class="w-full border rounded px-3 py-2" />
+            <p class="text-xs text-gray-500 mt-1">설정일(오늘) ~ 종료일까지 목록 최상단에 고정.</p>
+          </div>
+          <div class="md:col-span-2 flex items-center gap-2 mt-6 md:mt-0">
+            <input id="lockComments" type="checkbox" class="w-4 h-4">
+            <label for="lockComments" class="text-sm">댓글 잠금 (공지에만)</label>
+          </div>
+        </div>
+
+        <div class="md:col-span-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium mb-1">내용</label>
+            <textarea id="content" class="w-full border rounded px-3 py-2 h-28" placeholder="자세히 적어주세요. 스크린샷 텍스트, 문제 번호, 브라우저/기기 정보 등"></textarea>
+          </div>
+          <div class="grid grid-cols-1 gap-3">
+            <div>
+              <label class="block text-sm font-medium mb-1">이미지 첨부 (최대 3장)</label>
+              <input id="images" type="file" accept="image/*" multiple class="w-full text-sm"/>
+              <div id="imgPreview" class="mt-2 flex flex-wrap gap-2"></div>
+            </div>
+            <div>
+              <label class="block text-sm font-medium mb-1">태그(쉼표로 구분)</label>
+              <input id="tags" class="w-full border rounded px-3 py-2" placeholder="예: 로그인, UI, 시험문제"/>
+            </div>
+            <label class="flex items-center gap-2 text-sm">
+              <input id="isPrivate" type="checkbox" class="w-4 h-4">
+              <span>비밀로 작성하기 (작성자/관리자만 조회 가능)</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div id="ctxRow" class="mt-3 flex flex-wrap gap-3 text-sm text-gray-700">
+        <div>문맥: <span id="contextBadge" class="inline-flex items-center gap-1 bg-gray-100 px-2 py-1 rounded">없음</span></div>
+        <button id="clearCtxBtn" class="text-gray-500 underline hidden" onclick="clearContext()">문맥 제거</button>
+      </div>
+
+      <div class="mt-4 flex items-center gap-2 justify-end">
+        <button onclick="savePost()" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">등록</button>
+        <span id="saveMsg" class="text-green-600 hidden">✔ 저장되었습니다</span>
+      </div>
+    </section>
+
+    <!-- Tabs -->
+    <section class="mb-3">
+      <div id="tabs" class="flex flex-wrap gap-2">
+        <button data-tab="" class="tab px-3 py-1.5 rounded-full border bg-white hover:bg-gray-50">전체</button>
+        <button data-tab="공지" class="tab px-3 py-1.5 rounded-full border bg-white hover:bg-gray-50">공지</button>
+        <button data-tab="Q&A" class="tab px-3 py-1.5 rounded-full border bg-white hover:bg-gray-50">Q&A</button>
+        <button data-tab="오류 신고" class="tab px-3 py-1.5 rounded-full border bg-white hover:bg-gray-50">오류 신고</button>
+        <button data-tab="요청" class="tab px-3 py-1.5 rounded-full border bg-white hover:bg-gray-50">요청</button>
+      </div>
+    </section>
+
+    <!-- Controls -->
+    <section class="mb-3 flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
+      <div class="flex items-center gap-2">
+        <input id="search" class="border rounded px-3 py-2 w-64" placeholder="검색 (제목/내용/작성자/문제번호/태그)" oninput="render()" />
+        <select id="filterType" class="border rounded px-2 py-2" onchange="setTab(this.value)">
+          <option value="">전체</option>
+          <option value="공지">공지</option>
+          <option value="Q&A">Q&A</option>
+          <option value="오류 신고">오류 신고</option>
+          <option value="요청">요청</option>
+        </select>
+        <select id="sortBy" class="border rounded px-2 py-2" onchange="render()">
+          <option value="latest">최신순</option>
+          <option value="likes">추천순</option>
+          <option value="comments">댓글순</option>
+        </select>
+      </div>
+      <div class="text-sm text-gray-600">
+        총 <span id="count">0</span>건
+      </div>
+    </section>
+
+    <!-- List -->
+    <section id="list" class="space-y-3"></section>
+
+    <!-- Pagination -->
+    <div class="mt-4 flex justify-center items-center gap-2">
+      <button id="prevBtn" class="px-3 py-1 border rounded disabled:opacity-50" disabled>이전</button>
+      <span class="text-sm text-gray-600">페이지 <span id="pageNow">1</span></span>
+      <button id="nextBtn" class="px-3 py-1 border rounded disabled:opacity-50" disabled>다음</button>
+    </div>
+  </main>
+
+  <template id="itemTpl">
+    <article class="bg-white rounded-xl shadow p-4">
+      <div class="flex justify-between items-start">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 text-xs rounded-full font-semibold" data-role="typeBadge"></span>
+          <h3 class="font-semibold" data-role="title"></h3>
+          <span class="px-2 py-0.5 text-[10px] rounded bg-red-100 text-red-700 hidden" data-role="noticeBadge">공지</span>
+          <span class="px-2 py-0.5 text-[10px] rounded bg-gray-200 text-gray-700 hidden" data-role="lockedBadge">댓글잠금</span>
+          <span class="px-2 py-0.5 text-[10px] rounded bg-rose-100 text-rose-700 hidden" data-role="privateBadge">비밀</span>
+        </div>
+        <div class="text-xs text-gray-500 flex items-center gap-2" data-role="rightMeta">
+          <span data-role="pinInfo" class="hidden px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200"></span>
+          <span data-role="time"></span>
+        </div>
+      </div>
+
+      <div class="mt-1 text-sm text-gray-700 whitespace-pre-wrap" data-role="content"></div>
+      <div class="mt-2 flex flex-wrap gap-2 text-xs">
+        <span class="px-2 py-0.5 rounded bg-gray-100" data-role="ctx"></span>
+        <span class="px-2 py-0.5 rounded bg-gray-100" data-role="author"></span>
+      </div>
+
+      <div class="mt-2 flex flex-wrap gap-2" data-role="tagWrap"></div>
+      <div class="mt-2 grid grid-cols-3 gap-2" data-role="images"></div>
+
+      <div class="mt-3 flex justify-between items-center text-xs" data-role="actions">
+        <div class="flex items-center gap-2">
+          <button class="px-2 py-1 border rounded hover:bg-gray-50" data-role="replyBtn">댓글</button>
+          <button class="px-2 py-1 border rounded hover:bg-gray-50 hidden" data-role="editBtn">수정</button>
+          <button class="px-2 py-1 border rounded hover:bg-gray-50 hidden" data-role="deleteBtn">삭제</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button class="px-2 py-1 border rounded hover:bg-gray-50" data-role="likeBtn">👍 추천 <span data-role="likeCnt">0</span></button>
+        </div>
+      </div>
+
+      <!-- 수정 영역 (작성자/관리자에게만 보임) -->
+      <div class="mt-3 hidden" data-role="editBox">
+        <input class="w-full border rounded px-2 py-1 mb-2" data-role="editTitle" />
+        <textarea class="w-full border rounded px-2 py-1 h-24 mb-2" data-role="editContent"></textarea>
+        <div class="flex items-center gap-3 text-xs mb-2">
+          <label class="flex items-center gap-1"><input type="checkbox" data-role="editPrivate"> 비밀글</label>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button class="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300" data-role="cancelEdit">취소</button>
+          <button class="px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700" data-role="saveEdit">수정 저장</button>
+        </div>
+      </div>
+
+      <div class="mt-2 hidden" data-role="replyBox">
+        <textarea class="w-full border rounded px-2 py-1 h-20" placeholder="댓글을 입력하세요"></textarea>
+        <div class="mt-2 flex justify-end gap-2">
+          <button class="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300" data-role="cancelReply">취소</button>
+          <button class="px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700" data-role="saveReply">등록</button>
+        </div>
+        <div class="mt-3 space-y-2 text-sm" data-role="replies"></div>
+      </div>
+    </article>
+  </template>
+
+  <script>
+    const KEY = "hrmBoardPosts";
+    const user = JSON.parse(localStorage.getItem("hrmCurrentUser") || "{}");
+    const qs = new URLSearchParams(location.search);
+    const context = { year: qs.get("year"), round: qs.get("round"), mode: qs.get("mode"), number: qs.get("number") };
+
+    // client id (비로그인 추천 구분)
+    if (!localStorage.getItem("hrmClientId")) localStorage.setItem("hrmClientId", Math.random().toString(36).slice(2));
+    const clientId = localStorage.getItem("hrmClientId");
+
+    function isLoggedIn(){ return !!(user && user.email); }
+    function isAdmin() {
+      const u = JSON.parse(localStorage.getItem("hrmCurrentUser") || "{}");
+      const flag = localStorage.getItem("hrmIsAdmin");
+      return (flag === "1") || u.role === "admin" || u.isAdmin === true;
+    }
+
+    // 로그인 여부에 따라 작성 폼 표시
+    const writeBox = document.getElementById("writeBox");
+    const loginNotice = document.getElementById("loginNotice");
+    if (isLoggedIn()) writeBox.classList.remove("hidden"); else loginNotice.classList.remove("hidden");
+
+    function initAdminControls(){
+      const typeSel = document.getElementById("type");
+      const pin = document.getElementById("pinUntil");
+      const lock = document.getElementById("lockComments");
+      if (!isAdmin()) {
+        [...typeSel.options].forEach(opt => { if (opt.value === "공지") opt.disabled = true; });
+        if (pin) pin.disabled = true;
+        if (lock) lock.disabled = true;
+      } else {
+        document.getElementById("adminBadge").classList.remove("hidden");
+      }
+    }
+
+    function getPosts(){ try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; } }
+    function setPosts(arr){ localStorage.setItem(KEY, JSON.stringify(arr)); }
+
+    function formatCtx(ctx){
+      if (ctx && ctx.year && ctx.round && ctx.number) {
+        return `문제 ${ctx.year}-${ctx.round} (#${ctx.number}) ${ctx.mode ? "["+ctx.mode+"]" : ""}`;
+      }
+      return "문맥 없음";
+    }
+
+    function initContextBadge(){
+      const badge = document.getElementById("contextBadge");
+      const row = document.getElementById("ctxRow");
+      const hasCtx = !!(context && context.year && context.round && context.number);
+      if (hasCtx) { badge.textContent = "문제 연결됨: " + formatCtx(context); row.classList.remove("hidden"); }
+      else { row.classList.add("hidden"); }
+      document.getElementById("clearCtxBtn").classList.toggle("hidden", !hasCtx);
+    }
+    function clearContext(){ context.year = context.round = context.mode = context.number = null; initContextBadge(); }
+
+    // 이미지 미리보기
+    const imgInput = document.getElementById("images");
+    const imgPreview = document.getElementById("imgPreview");
+    if (imgInput) {
+      imgInput.addEventListener("change", () => {
+        imgPreview.innerHTML = "";
+        const files = [...imgInput.files].slice(0,3);
+        files.forEach(f=>{
+          const url = URL.createObjectURL(f);
+          const img = document.createElement("img");
+          img.src = url; img.className="w-20 h-20 object-cover rounded border";
+          imgPreview.appendChild(img);
+        });
+      });
+    }
+
+    const typeEl = document.getElementById("type");
+    const noticeOpts = document.getElementById("noticeOpts");
+    function toggleNoticeOpts(){ noticeOpts.classList.toggle("hidden", typeEl.value !== "공지"); }
+    typeEl.addEventListener("change", toggleNoticeOpts);
+
+    // 파일 -> dataURL
+    function fileToDataURL(file){ return new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(file); }); }
+
+    async function savePost(){
+      if (!isLoggedIn()) { alert("로그인 후 작성할 수 있습니다."); location.href="login.html"; return; }
+
+      const type = document.getElementById("type").value;
+      const title = document.getElementById("title").value.trim();
+      const content = document.getElementById("content").value.trim();
+      const pinUntilVal = document.getElementById("pinUntil").value;
+      const lockCommentsVal = document.getElementById("lockComments").checked;
+      const tags = document.getElementById("tags").value.split(",").map(s=>s.trim()).filter(Boolean).slice(0,8);
+      const isPrivate = document.getElementById("isPrivate").checked;
+
+      if (!title || !content) { alert("제목과 내용을 입력하세요."); return; }
+      if (type === "공지" && !isAdmin()) { alert("공지 작성은 관리자만 가능합니다."); return; }
+
+      const files = imgInput ? [...imgInput.files].slice(0,3) : [];
+      const images = (await Promise.all(files.map(fileToDataURL))).filter(Boolean);
+
+      const posts = getPosts();
+      const authorEmail = user.email;
+      const authorName = user.name || "익명";
+
+      posts.unshift({
+        id: Date.now(),
+        type, title, content, context,
+        authorName, authorEmail,
+        time: new Date().toISOString(),
+        replies: [],
+        pinUntil: (type === "공지" && pinUntilVal) ? new Date(pinUntilVal).toISOString().slice(0,10) : null,
+        lockComments: (type === "공지") ? !!lockCommentsVal : false,
+        images, tags,
+        likes: [],
+        acceptedReplyId: null,
+        isPrivate: !!isPrivate
+      });
+
+      setPosts(posts);
+
+      // reset
+      ["title","content","tags"].forEach(id=>document.getElementById(id).value="");
+      if (imgInput) { imgInput.value=""; imgPreview.innerHTML=""; }
+      if (type === "공지") {
+        document.getElementById("pinUntil").value = "";
+        document.getElementById("lockComments").checked = false;
+        typeEl.value = "Q&A"; toggleNoticeOpts();
+      }
+      document.getElementById("isPrivate").checked = false;
+
+      document.getElementById("saveMsg").classList.remove("hidden");
+      setTimeout(()=>document.getElementById("saveMsg").classList.add("hidden"), 2000);
+      render();
+    }
+
+    let currentTab = "";
+    let currentPage = 1;
+    const perPage = 10;
+    function setTab(val){
+      currentTab = val || "";
+      document.getElementById("filterType").value = currentTab;
+      document.querySelectorAll("#tabs .tab").forEach(btn => {
+        if (btn.getAttribute("data-tab") === currentTab) btn.classList.add("bg-blue-600","text-white","border-blue-600");
+        else btn.classList.remove("bg-blue-600","text-white","border-blue-600");
+      });
+      currentPage = 1; render();
+    }
+    document.querySelectorAll("#tabs .tab").forEach(btn => btn.addEventListener("click", () => setTab(btn.getAttribute("data-tab"))));
+    setTab("");
+
+    function identityForLike(){ return (user && user.email) ? "u:" + user.email : "c:" + clientId; }
+
+    function render(){
+      const list = document.getElementById("list");
+      const tpl = document.getElementById("itemTpl");
+      const q = document.getElementById("search").value.toLowerCase();
+      const ftype = currentTab;
+      const sortBy = document.getElementById("sortBy").value;
+      const now = new Date();
+
+      // filter
+      let posts = getPosts().filter(p => {
+        const tagStr = (p.tags || []).join(" ");
+        const hay = (p.title + " " + p.content + " " + (p.authorName||"") + " " + (p.authorEmail||"") + " " + tagStr + " " + formatCtx(p.context)).toLowerCase();
+        return (!ftype || p.type === ftype) && (!q || hay.includes(q));
+      });
+
+      // sort (공지 고정 → 정렬)
+      posts.sort((a,b)=>{
+        const aPinned = a.type === "공지" && a.pinUntil && new Date(a.pinUntil) >= new Date(now.toISOString().slice(0,10));
+        const bPinned = b.type === "공지" && b.pinUntil && new Date(b.pinUntil) >= new Date(now.toISOString().slice(0,10));
+        if (aPinned !== bPinned) return aPinned ? -1 : 1;
+        if (sortBy === "likes") return (b.likes?.length||0) - (a.likes?.length||0) || new Date(b.time)-new Date(a.time);
+        if (sortBy === "comments") return (b.replies?.length||0) - (a.replies?.length||0) || new Date(b.time)-new Date(a.time);
+        return new Date(b.time) - new Date(a.time);
+      });
+
+      // pagination
+      const total = posts.length;
+      document.getElementById("count").textContent = total;
+      const start = (currentPage-1)*perPage, end = start + perPage;
+      const pagePosts = posts.slice(start, end);
+
+      list.innerHTML = "";
+      pagePosts.forEach(p => {
+        const node = tpl.content.cloneNode(true);
+
+        // 권한 계산
+        const viewerIsOwner = !!(user && user.email && p.authorEmail && user.email === p.authorEmail);
+        const viewerIsAdmin = isAdmin();
+        const canSeeSecret = viewerIsOwner || viewerIsAdmin;
+        const isSecret = !!p.isPrivate;
+
+        // type & badge
+        const typeBadge = node.querySelector('[data-role="typeBadge"]');
+        typeBadge.textContent = p.type;
+        if (p.type === "공지") { typeBadge.classList.add("bg-red-100","text-red-700","border","border-red-200"); node.querySelector('[data-role="noticeBadge"]').classList.remove("hidden"); }
+        else { typeBadge.classList.add("bg-blue-100","text-blue-700","border","border-blue-200"); }
+        if (p.lockComments) node.querySelector('[data-role="lockedBadge"]').classList.remove("hidden");
+        if (isSecret) node.querySelector('[data-role="privateBadge"]').classList.remove("hidden");
+
+        // title/content (비밀글 차단)
+        const titleEl = node.querySelector('[data-role="title"]');
+        const contentEl = node.querySelector('[data-role="content"]');
+        const imgsEl = node.querySelector('[data-role="images"]');
+        const tagWrap = node.querySelector('[data-role="tagWrap"]');
+
+        if (isSecret && !canSeeSecret) {
+          titleEl.textContent = "[비밀글]";
+          contentEl.textContent = "작성자와 관리자만 조회할 수 있습니다.";
+        } else {
+          titleEl.textContent = p.title;
+          contentEl.textContent = p.content;
+          // tags
+          (p.tags||[]).forEach(t=>{
+            const span = document.createElement("span");
+            span.className = "text-xs px-2 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200";
+            span.textContent = `#${t}`;
+            span.onclick = ()=>{ document.getElementById("search").value = t; render(); };
+            tagWrap.appendChild(span);
+          });
+          // images
+          (p.images||[]).forEach(src=>{
+            const a = document.createElement("a");
+            a.href = src; a.target="_blank";
+            const img = document.createElement("img");
+            img.src = src; img.className="w-full h-28 object-cover rounded border";
+            a.appendChild(img);
+            imgsEl.appendChild(a);
+          });
+        }
+
+        node.querySelector('[data-role="ctx"]').textContent = formatCtx(p.context);
+
+        // author privacy
+        const authorEl = node.querySelector('[data-role="author"]');
+        if (viewerIsAdmin) authorEl.textContent = `작성자: ${p.authorName || "익명"}${p.authorEmail ? " ("+p.authorEmail+")" : ""}`;
+        else authorEl.textContent = "작성자: 익명";
+
+        // time & pin
+        const t = new Date(p.time);
+        node.querySelector('[data-role="time"]').textContent = t.toLocaleString();
+        const pinInfo = node.querySelector('[data-role="pinInfo"]');
+        if (p.type === "공지" && p.pinUntil) {
+          const until = new Date(p.pinUntil);
+          const today = new Date(new Date().toISOString().slice(0,10));
+          if (until >= today) { pinInfo.textContent = `상단 고정 ~ ${p.pinUntil}`; pinInfo.classList.remove("hidden"); }
+        }
+
+        // 버튼들
+        const replyBox = node.querySelector('[data-role="replyBox"]');
+        const repliesEl = node.querySelector('[data-role="replies"]');
+        const replyBtn = node.querySelector('[data-role="replyBtn"]');
+        const deleteBtn = node.querySelector('[data-role="deleteBtn"]');
+        const editBtn = node.querySelector('[data-role="editBtn"]');
+        const likeBtn = node.querySelector('[data-role="likeBtn"]');
+        const likeCnt = node.querySelector('[data-role="likeCnt"]');
+
+        // 권한: 수정/삭제
+        const canEdit = viewerIsOwner || viewerIsAdmin;
+        const canDelete = canEdit;
+        if (canEdit) editBtn.classList.remove("hidden");
+        if (canDelete) deleteBtn.classList.remove("hidden");
+
+        // 삭제
+        deleteBtn.onclick = () => {
+          if (!confirm("이 글을 삭제하시겠습니까?")) return;
+          const postsAll = getPosts().filter(pp => pp.id !== p.id);
+          setPosts(postsAll); render();
+        };
+
+        // 수정
+        const editBox = node.querySelector('[data-role="editBox"]');
+        const editTitle = node.querySelector('[data-role="editTitle"]');
+        const editContent = node.querySelector('[data-role="editContent"]');
+        const editPrivate = node.querySelector('[data-role="editPrivate"]');
+        editBtn.onclick = () => {
+          if (!canEdit) return;
+          editBox.classList.toggle("hidden");
+          editTitle.value = p.title;
+          editContent.value = p.content;
+          editPrivate.checked = !!p.isPrivate;
+        };
+        node.querySelector('[data-role="cancelEdit"]').onclick = () => editBox.classList.add("hidden");
+        node.querySelector('[data-role="saveEdit"]').onclick = () => {
+          const postsAll = getPosts();
+          const idx = postsAll.findIndex(pp => pp.id === p.id);
+          if (idx >= 0) {
+            postsAll[idx].title = editTitle.value.trim() || postsAll[idx].title;
+            postsAll[idx].content = editContent.value.trim() || postsAll[idx].content;
+            postsAll[idx].isPrivate = !!editPrivate.checked;
+            setPosts(postsAll); render();
+          }
+        };
+
+        // 추천
+        likeCnt.textContent = (p.likes||[]).length;
+        const myId = identityForLike();
+        if ((p.likes||[]).includes(myId)) likeBtn.classList.add("bg-blue-50","border-blue-300");
+        likeBtn.onclick = () => {
+          const postsAll = getPosts();
+          const idx = postsAll.findIndex(pp => pp.id === p.id);
+          if (idx < 0) return;
+          postsAll[idx].likes = postsAll[idx].likes || [];
+          const i = postsAll[idx].likes.indexOf(myId);
+          if (i >= 0) postsAll[idx].likes.splice(i,1); else postsAll[idx].likes.push(myId);
+          setPosts(postsAll); render();
+        };
+
+        // 댓글 (비밀글 차단/공지 잠금 차단)
+        const lockedComments = (p.type === "공지" && p.lockComments);
+        if (lockedComments || (isSecret && !canSeeSecret)) {
+          replyBtn.textContent = lockedComments ? "댓글 잠금" : "비밀글";
+          replyBtn.disabled = true;
+          replyBtn.classList.add("opacity-60","cursor-not-allowed");
+        } else {
+          replyBtn.onclick = () => replyBox.classList.toggle("hidden");
+        }
+
+        function paintReplies(){
+          repliesEl.innerHTML = "";
+          const reps = [...(p.replies||[])].sort((a,b)=>{
+            if (p.acceptedReplyId) {
+              if (a.id === p.acceptedReplyId) return -1;
+              if (b.id === p.acceptedReplyId) return 1;
+            }
+            return new Date(a.time) - new Date(b.time);
+          });
+          reps.forEach(r => {
+            const div = document.createElement("div");
+            const isAccepted = p.acceptedReplyId && r.id === p.acceptedReplyId;
+            div.className = "p-2 rounded border " + (isAccepted ? "bg-green-50 border-green-300" : "bg-gray-50");
+            const authorText = isAdmin() ? (r.authorName || "익명") + (r.authorEmail? " ("+r.authorEmail+")" : "") : "익명";
+            div.innerHTML = `
+              <div class="text-xs text-gray-500 flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                  <span>${authorText}</span>
+                  ${isAccepted ? '<span class="px-2 py-0.5 rounded bg-green-600 text-white text-[10px]">채택됨</span>' : ''}
+                </div>
+                <span>${new Date(r.time).toLocaleString()}</span>
+              </div>
+              <div class="mt-1 whitespace-pre-wrap">${r.content}</div>
+            `;
+            // 채택 버튼
+            const canAccept = (p.type === "Q&A") && (isAdmin() || (user && user.email && p.authorEmail && user.email === p.authorEmail));
+            if (canAccept && !isAccepted) {
+              const btn = document.createElement("button");
+              btn.className = "mt-2 px-2 py-1 text-xs border rounded hover:bg-green-50";
+              btn.textContent = "이 답변 채택";
+              btn.onclick = ()=>{
+                const postsAll = getPosts();
+                const idx = postsAll.findIndex(pp => pp.id === p.id);
+                if (idx >= 0) { postsAll[idx].acceptedReplyId = r.id; setPosts(postsAll); render(); }
+              };
+              div.appendChild(btn);
+            }
+            repliesEl.appendChild(div);
+          });
+        }
+        paintReplies();
+
+        node.querySelector('[data-role="cancelReply"]').onclick = () => replyBox.classList.add("hidden");
+        node.querySelector('[data-role="saveReply"]').onclick = () => {
+          const textarea = replyBox.querySelector("textarea");
+          const txt = textarea.value.trim();
+          if (!txt) return;
+          const postsAll = getPosts();
+          const idx = postsAll.findIndex(pp => pp.id === p.id);
+          if (idx >= 0) {
+            postsAll[idx].replies = postsAll[idx].replies || [];
+            const rAuthorName = user && user.name ? user.name : "익명";
+            const rAuthorEmail = user && user.email ? user.email : null;
+            postsAll[idx].replies.push({ id: Date.now(), content: txt, authorName: rAuthorName, authorEmail: rAuthorEmail, time: new Date().toISOString() });
+            setPosts(postsAll);
+            textarea.value = "";
+            p.replies = postsAll[idx].replies;
+            paintReplies();
+            replyBox.classList.add("hidden");
+          }
+        };
+
+        list.appendChild(node);
+      });
+
+      // pagination
+      const totalPages = Math.max(1, Math.ceil(total / perPage));
+      document.getElementById("pageNow").textContent = `${currentPage} / ${totalPages}`;
+      const prevBtn = document.getElementById("prevBtn");
+      const nextBtn = document.getElementById("nextBtn");
+      prevBtn.disabled = currentPage <= 1;
+      nextBtn.disabled = currentPage >= totalPages;
+      prevBtn.onclick = ()=>{ if (currentPage>1){ currentPage--; render(); } };
+      nextBtn.onclick = ()=>{ if (currentPage<totalPages){ currentPage++; render(); } };
+    }
+
+    // Initialize
+    initContextBadge();
+    toggleNoticeOpts();
+    initAdminControls();
+    render();
+
+    // pinUntil default today
+    const pinInput = document.getElementById("pinUntil");
+    if (pinInput) { const today = new Date().toISOString().slice(0,10); pinInput.min = today; pinInput.value = today; }
+  </script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>내 정보 - HRM 전문가 AI 해설기</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 text-gray-800">
+  <main class="flex items-center justify-center min-h-screen px-4">
+    <div class="bg-white p-8 rounded shadow max-w-md w-full">
+      <h2 class="text-2xl font-bold mb-6 text-center text-blue-600">👤 내 정보</h2>
+
+      <form onsubmit="updateProfile(); return false;" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">이름</label>
+          <input type="text" id="name" class="w-full border px-4 py-2 rounded" required />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">이메일 (수정 불가)</label>
+          <input type="email" id="email" class="w-full border px-4 py-2 rounded bg-gray-100" disabled />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">새 비밀번호</label>
+          <input type="password" id="password" class="w-full border px-4 py-2 rounded" />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">새 비밀번호 확인</label>
+          <input type="password" id="confirmPassword" class="w-full border px-4 py-2 rounded" />
+        </div>
+
+        <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700 font-semibold">
+          정보 저장
+        </button>
+      </form>
+        <div class="mt-6 text-center">
+          <a href="index.html" class="inline-block bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">
+            홈으로 돌아가기
+          </a>
+        </div>
+
+    </div>
+  </main>
+
+  <script>
+    const currentUser = JSON.parse(localStorage.getItem("hrmCurrentUser"));
+    const users = JSON.parse(localStorage.getItem("hrmUsers") || "[]");
+
+    if (!currentUser) {
+      alert("로그인이 필요합니다.");
+      window.location.href = "login.html";
+    } else {
+      document.getElementById("name").value = currentUser.name;
+      document.getElementById("email").value = currentUser.email;
+    }
+
+    function updateProfile() {
+      const name = document.getElementById("name").value.trim();
+      const password = document.getElementById("password").value;
+      const confirmPassword = document.getElementById("confirmPassword").value;
+
+      if (!name) {
+        alert("이름을 입력해주세요.");
+        return;
+      }
+
+      if (password && password !== confirmPassword) {
+        alert("비밀번호가 일치하지 않습니다.");
+        return;
+      }
+
+      const index = users.findIndex(u => u.email === currentUser.email);
+      if (index === -1) {
+        alert("사용자를 찾을 수 없습니다.");
+        return;
+      }
+
+      users[index].name = name;
+      if (password) users[index].password = password;
+
+      if (!users[index].originalName) {
+      users[index].originalName = currentUser.name;
+    }
+    const updatedUser = { ...users[index] };
+
+      localStorage.setItem("hrmUsers", JSON.stringify(users));
+      localStorage.setItem("hrmCurrentUser", JSON.stringify(updatedUser));
+      alert("정보가 수정되었습니다.");
+      window.location.reload();
+    }
+  </script>
+</body>
+</html>

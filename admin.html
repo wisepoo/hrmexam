@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>관리자 승인 - HRM 전문가 AI 해설기</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 text-gray-800 p-6">
+  <main class="max-w-4xl mx-auto bg-white p-6 rounded shadow">
+    <h1 class="text-2xl font-bold mb-6 text-center text-blue-600">👤 관리자 승인 화면</h1>
+    
+    
+    
+    <div class="text-right mb-4">
+      <button onclick="adminLogout()" class="text-sm text-red-600 hover:underline">로그아웃</button>
+    </div>
+
+    <div class="text-right mb-4">
+      <a href="index.html" class="text-sm text-gray-600 hover:underline">🏠 홈으로 돌아가기</a>
+    </div>
+
+    <div class="mb-4 flex flex-wrap justify-between gap-4 items-center">
+      <div class="flex items-center gap-2">
+        <label for="filter" class="font-medium">승인 상태:</label>
+        <select id="filter" class="border px-2 py-1 rounded" onchange="renderUsers()">
+          <option value="all">전체</option>
+          <option value="pending">승인대기</option>
+          <option value="approved">승인완료</option>
+        </select>
+      </div>
+      <div class="flex items-center gap-2">
+        <label for="expiryFilter" class="font-medium">만료 여부:</label>
+        <select id="expiryFilter" class="border px-2 py-1 rounded" onchange="renderUsers()">
+          <option value="all">전체</option>
+          <option value="expired">만료됨</option>
+          <option value="valid">유효함</option>
+        </select>
+      </div>
+      <div class="flex items-center gap-2">
+        <label for="nameSearch" class="font-medium">이름 검색:</label>
+        <input type="text" id="nameSearch" class="border px-2 py-1 rounded" oninput="renderUsers()" placeholder="이름을 입력하세요" />
+      </div>
+    </div>
+
+    <div id="userList" class="space-y-4"></div>
+  </main>
+
+  <script>
+    let users = JSON.parse(localStorage.getItem("hrmUsers") || "[]");
+    const container = document.getElementById("userList");
+    const today = new Date();
+
+    
+    
+    function renderUsers() {
+      const container = document.getElementById("userList");
+      const filter = document.getElementById("filter").value;
+      const expiryFilter = document.getElementById("expiryFilter").value;
+      const nameSearch = document.getElementById("nameSearch").value.trim().toLowerCase();
+      container.innerHTML = "";
+      const today = new Date();
+
+      const filteredUsers = users.filter(user => {
+        const isApproved = user.approved;
+        const isExpired = user.expiresAt ? new Date(user.expiresAt) < today : false;
+        const nameMatch = user.name.toLowerCase().includes(nameSearch) || (user.originalName || '').toLowerCase().includes(nameSearch);
+
+        if (filter === "approved" && !isApproved) return false;
+        if (filter === "pending" && isApproved) return false;
+
+        if (expiryFilter === "expired" && !isExpired) return false;
+        if (expiryFilter === "valid" && isExpired) return false;
+
+        if (nameSearch && !nameMatch) return false;
+
+        return true;
+      });
+
+      if (filteredUsers.length === 0) {
+        container.innerHTML = "<p class='text-center text-gray-500'>조건에 맞는 사용자가 없습니다.</p>";
+        return;
+      }
+
+      filteredUsers.forEach((user, index) => {
+        const approvedAt = user.approvedAt ? new Date(user.approvedAt).toLocaleDateString() : "-";
+        const expiresAtDate = user.expiresAt ? new Date(user.expiresAt) : null;
+        const expiresAt = expiresAtDate ? expiresAtDate.toLocaleDateString() : "-";
+        const isExpired = expiresAtDate && expiresAtDate < today;
+
+        const card = document.createElement("div");
+        card.className = "border rounded p-4 bg-gray-50";
+
+        card.innerHTML = `
+          <p><strong>가입 당시 이름:</strong> ${user.originalName || user.name}</p>
+          <p><strong>현재 이름:</strong> ${user.name}</p>
+          <p><strong>이메일:</strong> ${user.email}</p>
+          <p><strong>승인 상태:</strong> <span class="font-semibold ${user.approved ? (isExpired ? 'text-red-600' : 'text-green-600') : 'text-red-600'}">
+            ${user.approved ? (isExpired ? '만료됨' : '승인됨') : '승인 대기'}
+          </span></p>
+          <p><strong>승인일자:</strong> ${approvedAt}</p>
+          <p><strong>만료일:</strong> ${expiresAt}</p>
+          ${isExpired ? "<p class='text-sm text-red-500 font-semibold'>※ 승인 기간이 만료되었습니다.</p>" : 
+      (expiresAtDate && (expiresAtDate - today < 7 * 24 * 60 * 60 * 1000) 
+        ? "<p class='text-sm text-orange-500 font-semibold'>※ 유효기간이 1주일 이내입니다.</p>" 
+        : "")}
+          <div class="mt-2 space-y-2">
+            <label class="block text-sm mb-1">만료일 입력 (YYYY-MM-DD):</label>
+            <input type="date" id="expiry-${index}" class="border px-2 py-1 rounded w-48" />
+          </div>
+          <div class="mt-2 space-x-2">
+            <button onclick="approveUser(${index})" class="bg-blue-600 text-white px-4 py-1 rounded hover:bg-blue-700"
+              ${user.approved ? 'disabled' : ''}>승인하기</button>
+            <button onclick="deleteApproval(${index})" class="bg-red-600 text-white px-4 py-1 rounded hover:bg-red-700"
+              ${!user.approved ? 'disabled' : ''}>승인 삭제하기</button>
+            <button onclick="extendApproval(${index})" class="bg-yellow-500 text-white px-4 py-1 rounded hover:bg-yellow-600"
+              ${!user.approved ? 'disabled' : ''}>승인 연장하기</button>
+            <button onclick="resetPassword(${index})" class="bg-purple-600 text-white px-4 py-1 rounded hover:bg-purple-700">비밀번호 초기화</button>
+            <button onclick="deleteUser(${index})" class="bg-black text-white px-4 py-1 rounded hover:bg-gray-800">❌ 사용자 완전 삭제</button>
+          </div>
+        `;
+
+        container.appendChild(card);
+      });
+    }
+
+    renderUsers(); // 초기 호출
+function approveUser(index) {
+      const expiryInput = document.getElementById("expiry-" + index).value;
+      if (!expiryInput) {
+        alert("승인 기한(만료일)을 입력해주세요.");
+        return;
+      }
+
+      const now = new Date();
+      users[index].approved = true;
+      users[index].approvedAt = now.toISOString();
+      users[index].expiresAt = new Date(expiryInput).toISOString();
+      localStorage.setItem("hrmUsers", JSON.stringify(users));
+      location.reload();
+    }
+
+    function deleteApproval(index) {
+      users[index].approved = false;
+      users[index].approvedAt = null;
+      users[index].expiresAt = null;
+      localStorage.setItem("hrmUsers", JSON.stringify(users));
+      location.reload();
+    }
+
+    function extendApproval(index) {
+      const newDate = new Date();
+      newDate.setFullYear(newDate.getFullYear() + 1);
+      users[index].expiresAt = newDate.toISOString();
+      localStorage.setItem("hrmUsers", JSON.stringify(users));
+      alert("승인 만료일이 1년 연장되었습니다.");
+      location.reload();
+    }
+
+    function deleteUser(index) {
+      if (users[index].email === "wisepoo@example.com") {
+        alert("보호 계정은 삭제할 수 없습니다.");
+        return;
+      }
+      if (confirm("정말로 이 사용자를 완전히 삭제하시겠습니까?")) {
+        users.splice(index, 1);
+        localStorage.setItem("hrmUsers", JSON.stringify(users));
+        alert("사용자가 삭제되었습니다.");
+        location.reload();
+      }
+    }
+  
+  function adminLogout() {
+    localStorage.removeItem("hrmAdmin");
+    alert("로그아웃 되었습니다.");
+    location.href = "admin-login.html";
+  }
+
+</script>
+</body>
+</html>
+
+<script>
+  function resetPassword(index) {
+        if (confirm("해당 사용자의 비밀번호를 '1234'로 초기화하시겠습니까?")) {
+      users[index].password = "1234";
+      localStorage.setItem("hrmUsers", JSON.stringify(users));
+      alert("비밀번호가 '1234'로 초기화되었습니다.");
+    }
+  }
+</script>

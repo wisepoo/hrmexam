@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>문제 풀이 (연도 랜덤) - 시험모드1</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    main>section:first-child{flex:0 0 55%;max-width:55%} main>section:last-child{flex:0 0 45%;max-width:45%;min-width:320px}
+    .omr-question{border:1px solid #ccc;padding:.5rem;margin-bottom:.25rem;border-radius:.25rem;background:#f9fafb;font-size:1rem}
+    .omr-question.selected{border-color:#3b82f6;background:#dbeafe}
+    .omr-choice{cursor:pointer;padding:.3rem .5rem;border-radius:.25rem;user-select:none;border:1px solid transparent;margin-right:.1rem;font-weight:600;font-size:1rem;display:inline-flex;align-items:center;justify-content:center;width:1.8rem;height:1.8rem;line-height:1}
+    .omr-choice.selected{background:#3b82f6;color:#fff;border-color:#2563eb}
+    .omr-choice:hover{border-color:#3b82f6}
+    .omr-question-number{font-weight:700;margin-bottom:.15rem;cursor:pointer;user-select:none}
+    #omrGrid>div{display:flex;flex-direction:column;gap:.25rem}
+    #questionDetail{white-space:normal;line-height:1.5} #questionDetail p{margin:.25rem 0}
+  </style>
+</head>
+<body class="bg-gray-100 text-gray-800 p-6">
+  <main class="max-w-7xl mx-auto bg-white p-6 rounded shadow flex gap-6" style="min-height:80vh;">
+    <section class="flex-2/3 max-w-3xl flex flex-col">
+      <div class="flex justify-between items-center mb-4">
+        <div>
+          <label class="mr-2 font-medium">풀이 시간:</label>
+          <select id="timeSelect" class="border px-2 py-1 rounded">
+            <option value="30">30분</option><option value="50">50분</option>
+          </select>
+          <button onclick="startTimer()" class="ml-2 bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700">시작</button>
+          <button onclick="stopTimer()" class="ml-2 bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600">멈춤</button>
+        </div>
+        <div id="timer" class="text-red-600 font-bold text-lg"></div>
+      </div>
+
+      <h2 id="questionNumber" class="text-xl font-semibold mb-4"></h2>
+      <p id="questionText" class="mb-2 text-lg"></p>
+      <div id="questionDetail" class="mb-4 text-sm text-gray-600 hidden"></div>
+      <form id="choicesForm" class="space-y-2 mb-4"></form>
+
+      <div class="mt-4 flex items-center justify-between">
+        <button type="button" onclick="goToBoardReport()" class="bg-rose-500 text-white px-4 py-2 rounded hover:bg-rose-600">오류·질문 신고</button>
+        <div class="flex items-center gap-2">
+          <button onclick="resetExam()" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">다시풀기</button>
+          <button onclick="saveProgressManual()" class="bg-yellow-500 text-white px-4 py-2 rounded hover:bg-yellow-600">임시 저장</button>
+          <span id="saveMessage" class="ml-2 text-green-600 hidden">✔ 저장되었습니다</span>
+        </div>
+      </div>
+
+      <div class="mt-6 flex justify-between items-center">
+        <button type="button" id="prevBtn" class="bg-gray-200 px-4 py-2 rounded hover:bg-gray-300" onclick="goToPrev()">← 이전 문제</button>
+        <button onclick="window.location.href='../index.html'" class="bg-gray-700 text-white px-5 py-2 rounded hover:bg-gray-800">홈으로 돌아가기</button>
+        <button type="button" id="nextBtn" class="bg-gray-200 px-4 py-2 rounded hover:bg-gray-300" onclick="goToNext()">다음 문제 →</button>
+      </div>
+    </section>
+
+    <section id="omrContainer" class="flex-1 overflow-y-auto max-h-[80vh] border border-gray-300 rounded p-3 bg-gray-50">
+      <h3 class="text-center font-bold mb-4">📋 OMR 답안지</h3>
+      <div id="omrGrid" class="grid grid-cols-2 gap-4 max-h-[70vh] overflow-y-auto"></div>
+    </section>
+  </main>
+
+<script>
+const MODE="exam1";
+const MODE_SLUG="solve_all_exam1";
+const params=new URLSearchParams(location.search);
+const CURSOR=parseInt(params.get("cursor")||"0",10);
+const IS_RESUME = Number.isInteger(CURSOR) && CURSOR>0;
+
+function getProgressKey(){ return `hrmProgress_${MODE_SLUG}`; }
+function getProblemsCacheKey(sig){ return `hrmProblems_${MODE_SLUG}_${sig}`; }
+function getOriginNumber(p){
+  const c=[p.originNumber,p.qno,p.originalNumber,p.numberInYear,p.problemNo,p.problem_id,p.uid,p.id,p.number];
+  const f=c.find(v=>v!==undefined&&v!==null&&String(v).trim()!==""); return f ?? "";
+}
+function getSigFromProblems(list){
+  if(!Array.isArray(list)||!list.length) return "0_0_0";
+  const len=list.length, first=getOriginNumber(list[0])||1, last=getOriginNumber(list[len-1])||len;
+  return `${len}_${first}_${last}`;
+}
+function getQid(p){ const on=getOriginNumber(p)||"?"; return `${p.year??"y"}-${p.round??"r"}-${on}`; }
+
+let allProblems=[];
+try{ const saved=sessionStorage.getItem("selectedProblems"); if(saved) allProblems=JSON.parse(saved);}catch{}
+const startYear=2021, endYear=2025;
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} return a; }
+
+let problems=[];
+let savedProgress=null;
+
+if(IS_RESUME){
+  try{ savedProgress=JSON.parse(localStorage.getItem(getProgressKey())||"null"); }catch{}
+  if(!savedProgress || !savedProgress.sig){
+    document.body.innerHTML="<div class='text-center mt-12 text-xl text-red-600'>저장된 이어풀기를 찾을 수 없습니다.</div>";
+  } else {
+    const cached=JSON.parse(localStorage.getItem(getProblemsCacheKey(savedProgress.sig))||"[]");
+    if(Array.isArray(cached)&&cached.length) problems=cached;
+  }
+} else {
+  const p1=allProblems.filter(p=>p.part==='part1'&&p.year>=startYear&&p.year<=endYear);
+  const p2=allProblems.filter(p=>p.part==='part2'&&p.year>=startYear&&p.year<=endYear);
+  const sel1=shuffle([...p1]).slice(0,30);
+  const sel2=shuffle([...p2]).slice(0,20);
+  problems=[...sel1,...sel2];
+  try{ localStorage.setItem(getProblemsCacheKey(getSigFromProblems(problems)), JSON.stringify(problems)); }catch{}
+}
+
+/* 정규화 */
+problems.forEach((p,i)=>{
+  p._idx=i+1;
+  p._originNumber=getOriginNumber(p)||p._idx;
+  p._qid=getQid(p);
+  const arr=Array.isArray(p.answer)?p.answer:[p.answer];
+  const hasZero=arr.some(n=>Number(n)===0);
+  p.answer=arr.map(n=>{let v=Number(n); if(!Number.isFinite(v)) return v; return hasZero? v+1 : v;});
+});
+function getSig(){ return getSigFromProblems(problems); }
+
+let currentNumber=1, userAnswers={}, timerInterval=null, remainingTime=null;
+
+/* 채점 */
+function gradeAnswer(selectedValues,q){
+  const answers=Array.isArray(q.answer)?q.answer.map(Number):[Number(q.answer)];
+  const correctSet=new Set(answers);
+  const type=q.answerType||'all';
+  const picked=(Array.isArray(selectedValues)?selectedValues:[selectedValues]).map(Number);
+  if(picked.length===0) return false;
+  if(type==='any') return picked.some(v=>correctSet.has(v));
+  return picked.length===correctSet.size && picked.every(v=>correctSet.has(v));
+}
+
+/* 렌더 */
+function loadProblem(){
+  const p=problems[currentNumber-1]; if(!p) return;
+  const userChoice=Array.isArray(userAnswers[p._qid])?userAnswers[p._qid]:[];
+
+  document.getElementById("questionNumber").textContent =
+    `문제 ${p._idx}` + (p._originNumber ? ` (원문 #${p._originNumber}${p.year?', '+p.year+'년':''}${p.round?' '+p.round+'회':''})` : "");
+  document.getElementById("questionText").textContent = p.question ?? '';
+
+  const detailEl=document.getElementById("questionDetail");
+  if(p.detail){
+    if(Array.isArray(p.detail)) detailEl.innerHTML=p.detail.map(line=>`<p>${line}</p>`).join("");
+    else detailEl.innerHTML=`<p>${String(p.detail).replace(/\n/g,'<br>')}</p>`;
+    detailEl.classList.remove("hidden");
+  } else { detailEl.classList.add("hidden"); }
+
+  const answers=Array.isArray(p.answer)?p.answer.map(Number):[Number(p.answer)];
+  const inputType=(p.answerType==='all'||answers.length>1)?"checkbox":"radio";
+  const form=document.getElementById("choicesForm"); form.innerHTML="";
+  (p.choices||[]).forEach((choice,i)=>{
+    const val=i+1, id=`choice_${p._qid}_${val}`;
+    const checked=userChoice.includes(val)?"checked":"";
+    form.innerHTML+=`
+      <div class="flex items-center">
+        <input type="${inputType}" id="${id}" name="answer_${p._qid}" value="${val}" class="mr-2" ${checked}
+               onchange="onAnswerSelect('${p._qid}', ${val}, '${inputType}')">
+        <label for="${id}">${choice}</label>
+      </div>`;
+  });
+
+  document.getElementById("prevBtn").disabled=currentNumber<=1;
+  document.getElementById("nextBtn").textContent = currentNumber===problems.length ? "제출하기 →" : "다음 문제 →";
+
+  renderOMR();
+}
+
+function onAnswerSelect(qid, choiceVal, inputType){
+  const cur=Array.isArray(userAnswers[qid])?userAnswers[qid]:[];
+  if(inputType==="radio") userAnswers[qid]=[choiceVal];
+  else { if(cur.includes(choiceVal)) userAnswers[qid]=cur.filter(v=>v!==choiceVal); else userAnswers[qid]=[...cur, choiceVal].sort((a,b)=>a-b); }
+  renderOMR();
+}
+
+/* OMR */
+function createOMRCard(p){
+  const box=document.createElement("div"); box.className="omr-question"; box.id=`omr-question-${p._idx}`;
+  const head=document.createElement("div"); head.className="omr-question-number"; head.textContent=`문제 ${p._idx}`;
+  head.onclick=()=>{ currentNumber=p._idx; loadProblem(); scrollToTop(); };
+  box.appendChild(head);
+
+  const row=document.createElement("div"); row.className="flex gap-1";
+  const selected=Array.isArray(userAnswers[p._qid])?userAnswers[p._qid]:[];
+  const answers=Array.isArray(p.answer)?p.answer.map(Number):[Number(p.answer)];
+  const isMulti=(p.answerType==='all'||answers.length>1);
+  for(let i=0;i<p.choices.length;i++){
+    const val=i+1; const btn=document.createElement("div");
+    btn.className="omr-choice"; btn.textContent=`(${String.fromCharCode(9312+i)})`; btn.title=p.choices[i];
+    btn.onclick=()=>{
+      if(isMulti){ const cur=Array.isArray(userAnswers[p._qid])?userAnswers[p._qid]:[]; if(cur.includes(val)) userAnswers[p._qid]=cur.filter(v=>v!==val); else userAnswers[p._qid]=[...cur,val].sort((a,b)=>a-b); }
+      else userAnswers[p._qid]=[val];
+      currentNumber=p._idx; loadProblem();
+    };
+    if(selected.includes(val)) btn.classList.add("selected");
+    row.appendChild(btn);
+  }
+  box.appendChild(row);
+  return box;
+}
+
+function renderOMR(){
+  const grid=document.getElementById("omrGrid"); grid.innerHTML="";
+  const L=document.createElement("div"), R=document.createElement("div"); L.className="flex flex-col"; R.className="flex flex-col";
+  problems.forEach(p=>{ const card=createOMRCard(p); (p._idx<=Math.ceil(problems.length/2)?L:R).appendChild(card); });
+  grid.appendChild(L); grid.appendChild(R);
+  problems.forEach(p=>{ const div=document.getElementById(`omr-question-${p._idx}`); if(div) div.classList.toggle("selected", p._idx===currentNumber); });
+}
+
+/* 이동/결과 */
+function goToPrev(){ if(currentNumber>1){ currentNumber--; loadProblem(); } }
+function goToNext(){
+  if(currentNumber<problems.length){ currentNumber++; loadProblem(); }
+  else { localStorage.setItem("userAnswers", JSON.stringify(userAnswers)); showResults(); }
+}
+function goToFirst(){ currentNumber=1; loadProblem(); }
+
+function showResults(){
+  // (원하면 여기서 hrmProgress 제거 가능) localStorage.removeItem(getProgressKey());
+  let correct=0;
+  problems.forEach(p=>{ const picked=Array.isArray(userAnswers[p._qid])?userAnswers[p._qid]:[]; if(gradeAnswer(picked,p)) correct++; });
+  const total=problems.length*2, score=correct*2;
+
+  let html=`
+    <div class="flex items-start gap-6 max-w-4xl mx-auto">
+      <div class="flex flex-col gap-4 flex-1">
+        <h2 class="text-xl font-bold mb-4">📊 오답 문제 요약</h2>
+        <ul class="space-y-3" style="list-style:none;padding:0;margin:0;">`;
+  const wrong=problems.filter(p=>!gradeAnswer(Array.isArray(userAnswers[p._qid])?userAnswers[p._qid]:[],p));
+  if(wrong.length===0) html+=`<li class="bg-green-100 text-green-800 p-4 rounded">🎉 모든 문제를 맞췄습니다!</li>`;
+  else wrong.forEach(p=>{
+    const picked=Array.isArray(userAnswers[p._qid])?userAnswers[p._qid]:[];
+    const pickedText=picked.length?picked.map(v=>p.choices[v-1]).join(" / "):"미응답";
+    const answers=Array.isArray(p.answer)?p.answer.map(Number):[Number(p.answer)];
+    const correctText=answers.map(a=>p.choices[a-1]).join(" / ");
+    html+=`<li class="bg-rose-100 text-rose-800 p-4 rounded"><b>문제 ${p._idx}</b> - ❌ 오답<br>선택: ${pickedText}<br>정답: ${correctText}</li>`;
+  });
+  html+=`</ul></div>
+      <div class="flex flex-col items-center gap-4 sticky top-20 h-fit text-center">
+        <div class="text-lg font-bold"><div>총 점수</div><div class="text-3xl text-red-700">${score}</div><div>/ ${total}점</div></div>
+        <button onclick="goToStats()" class="bg-red-700 text-white px-6 py-3 rounded hover:bg-red-800 font-semibold">학습통계로</button>
+      </div>
+    </div>`;
+  document.querySelector("main").innerHTML=html;
+}
+
+function goToStats(){ location.href="../stats.html"; }
+function scrollToTop(){ window.scrollTo({top:0,behavior:'smooth'}); }
+
+/* 게시판 */
+function goToBoardReport(){
+  const p=problems[currentNumber-1]; if(!p) return;
+  const qs=new URLSearchParams({ year:p.year, round:p.round, mode:MODE, number:p._originNumber });
+  location.href=`../board.html?${qs.toString()}`;
+}
+
+/* 저장(수동) */
+function saveProgressManual(){
+  const payload={
+    type:"year_random", mode:MODE, slug:MODE_SLUG,
+    sig:getSig(), current:currentNumber,
+    selectedMinutes:document.getElementById("timeSelect")?.value || "30",
+    remainingTime:remainingTime, timestamp:Date.now()
+  };
+  localStorage.setItem(getProgressKey(), JSON.stringify(payload));
+  try{ localStorage.setItem(getProblemsCacheKey(payload.sig), JSON.stringify(problems)); }catch{}
+  const msg=document.getElementById("saveMessage"); if(msg){ msg.classList.remove("hidden"); setTimeout(()=>msg.classList.add("hidden"),2000); }
+}
+
+/* 타이머(저장 안함) */
+function startTimer(){
+  const sel=document.getElementById("timeSelect").value;
+  const out=document.getElementById("timer");
+  if(timerInterval) clearInterval(timerInterval);
+  if(!sel){ alert("⏱ 시간을 선택하세요."); return; }
+  remainingTime = remainingTime ?? parseInt(sel,10)*60;
+  timerInterval=setInterval(()=>{
+    const m=String(Math.floor(remainingTime/60)).padStart(2,'0');
+    const s=String(remainingTime%60).padStart(2,'0');
+    out.textContent=`⏰ ${m}:${s}`;
+    if(--remainingTime<0){ clearInterval(timerInterval); remainingTime=null; alert("⏰ 시간 종료"); showResults(); }
+  },1000);
+}
+function stopTimer(){
+  if(timerInterval){ clearInterval(timerInterval); timerInterval=null;
+    const out=document.getElementById("timer"); if(!out.textContent.includes("정지됨")) out.textContent+=" ⏸️ (정지됨)";
+  }
+}
+
+/* 초기 */
+window.onload=function(){
+  if(!Array.isArray(problems)||!problems.length){
+    document.body.innerHTML="<div class='text-center mt-12 text-xl text-red-600'>문제가 없습니다.<br>연도 선택 화면에서 다시 시작해주세요.</div>";
+    return;
+  }
+  currentNumber = IS_RESUME ? CURSOR : 1;
+  if(IS_RESUME && savedProgress){
+    const sel=document.getElementById("timeSelect");
+    if(sel && savedProgress.selectedMinutes) sel.value=String(savedProgress.selectedMinutes);
+    if(typeof savedProgress.remainingTime==="number") remainingTime=savedProgress.remainingTime;
+  }
+  renderOMR();
+  loadProblem();
+};
+</script>
+</body>
+</html>

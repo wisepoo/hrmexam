@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>HRM 전문가 역량 시험</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 text-gray-800">
+  <!-- 헤더 -->
+  <header class="bg-white shadow-sm sticky top-0 z-10">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+      <h1 class="text-2xl font-bold text-blue-600">HRM 전문가 역량 시험</h1>
+      <div id="authSection" class="space-x-4">
+        <a href="login.html" class="text-sm text-blue-600 hover:underline">로그인</a>
+        <a href="signup.html" class="text-sm bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">회원가입</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 -->
+  <main class="flex-1 overflow-hidden grid grid-rows-[auto_auto_auto]">
+    <!-- 히어로 섹션 -->
+    <section class="bg-blue-50 overflow-hidden grid place-items-center px-4">
+      <div class="max-w-4xl mx-auto text-center w-full">
+        <h2 class="font-bold mb-3 text-[clamp(1.25rem,4vw,2.25rem)]">정확한 해설이 합격을 만듭니다</h2>
+        <p class="text-[clamp(0.95rem,2.4vw,1.125rem)] text-gray-600 mb-4 leading-relaxed">
+          실무 담당자의 검증된 실무 경험과 학습 이론을 기반으로 해설을 제공하는 HRM 전문가 학습 도우미
+        </p>
+        <div class="md:col-span-3 bg-white/90 border border-slate-200 rounded-2xl shadow-xl p-4 md:p-6">
+          <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
+            <button onclick="goTo('select.html')" class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-semibold hover:shadow-sm hover:-translate-y-0.5 transition"><span class="text-sky-600">📚</span><span>회차 선택</span></button>
+            <button onclick="goTo('chapter-select.html')" class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-semibold hover:shadow-sm hover:-translate-y-0.5 transition"><span class="text-sky-600">🧭</span><span>챕터 선택</span></button>
+            <button onclick="goTo('year-select.html')" class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-semibold hover:shadow-sm hover:-translate-y-0.5 transition"><span class="text-sky-600">📅</span><span>연도 선택</span></button>
+            <button onclick="resumeProgress()" class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-semibold hover:shadow-sm hover:-translate-y-0.5 transition"><span class="text-amber-500">⏭️</span><span>이어서풀기</span></button>
+            <button onclick="window.location.href='board.html'" class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-semibold hover:shadow-sm hover:-translate-y-0.5 transition"><span class="text-violet-500">💬</span><span>게시판</span></button>
+            <button onclick="window.location.href='stats.html'" class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-semibold hover:shadow-sm hover:-translate-y-0.5 transition"><span class="text-emerald-500">📈</span><span>학습통계</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 퀵 통계 박스 -->
+    <section id="quickStats" class="max-w-xl mx-auto mt-6 p-4 bg-white rounded shadow text-center"></section>
+
+    <!-- 학습 플랜 카드 -->
+    <section id="studyPlanCard" class="max-w-2xl mx-auto mt-6 bg-white rounded-xl shadow p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-bold">📅 나의 학습 플랜</h2>
+        <button id="resetPlanBtn" class="text-xs px-2 py-1 rounded bg-gray-100 hover:bg-gray-200">초기화</button>
+      </div>
+
+      <!-- 설정 -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+        <label class="flex flex-col text-sm">
+          <span class="text-gray-600 mb-1">하루 목표(문제)</span>
+          <input id="dailyGoal" type="number" min="1" class="border rounded px-3 py-2" placeholder="예: 20">
+        </label>
+
+        <label class="flex flex-col text-sm">
+          <span class="text-gray-600 mb-1">이번 주 목표(문제)</span>
+          <input id="weeklyGoal" type="number" min="1" class="border rounded px-3 py-2" placeholder="예: 100">
+        </label>
+
+        <label class="flex flex-col text-sm">
+          <span class="text-gray-600 mb-1">시험 날짜</span>
+          <input id="examDate" type="date" class="border rounded px-3 py-2">
+        </label>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 mb-5">
+        <button id="savePlanBtn" class="px-3 py-2 rounded bg-blue-600 text-white hover:bg-blue-700 text-sm">저장</button>
+        <span id="saveToast" class="text-green-600 text-sm hidden">✔ 저장됨</span>
+      </div>
+
+      <!-- 오늘 진행 -->
+      <section class="mb-5">
+        <div class="flex items-center justify-between text-sm mb-1">
+          <span class="font-medium">오늘 진행</span>
+          <span id="todayLabel" class="text-gray-600"></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1">
+            <button id="minusToday" class="w-8 h-8 rounded bg-gray-100 hover:bg-gray-200">−</button>
+            <div class="w-16 text-center font-semibold" id="todayCount">0</div>
+            <button id="plusToday" class="w-8 h-8 rounded bg-gray-100 hover:bg-gray-200">＋</button>
+          </div>
+          <div class="flex-1">
+            <div class="w-full h-3 bg-gray-200 rounded-full overflow-hidden">
+              <div id="barDaily" class="h-3 bg-green-500 w-0"></div>
+            </div>
+          </div>
+          <div id="dailyPct" class="w-12 text-right text-sm font-medium">0%</div>
+        </div>
+      </section>
+
+      <!-- 주간 진행 -->
+      <section class="mb-4">
+        <div class="flex items-center justify-between text-sm mb-1">
+          <span class="font-medium">이번 주 진행</span>
+          <span id="weekWindow" class="text-gray-600"></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="w-full">
+            <div class="w-full h-3 bg-gray-200 rounded-full overflow-hidden">
+              <div id="barWeekly" class="h-3 bg-indigo-500 w-0"></div>
+            </div>
+          </div>
+          <div id="weeklyPct" class="w-12 text-right text-sm font-medium">0%</div>
+        </div>
+        <div id="weeklyHelp" class="mt-1 text-xs text-gray-500"></div>
+      </section>
+
+      <!-- D-day & 스트릭 -->
+      <section class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+        <div class="rounded border bg-gray-50 p-3">
+          <div class="text-xs text-gray-500">시험 D-Day</div>
+          <div id="dday" class="text-xl font-bold mt-1">—</div>
+        </div>
+        <div class="rounded border bg-gray-50 p-3">
+          <div class="text-xs text-gray-500">연속 달성(하루 목표)</div>
+          <div id="streak" class="text-xl font-bold mt-1">0일</div>
+        </div>
+        <div class="rounded border bg-gray-50 p-3">
+          <div class="text-xs text-gray-500">오늘 목표 달성</div>
+          <div id="todayStatus" class="text-xl font-bold mt-1">—</div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <!-- 푸터 -->
+  <footer class="bg-gray-100 py-6 text-center text-sm text-gray-500">
+    © 2025 HRM 전문가 해설기. 모든 권리는 제작자에게 있습니다. |
+    <a href="admin-login.html" class="underline text-blue-500">관리자 로그인</a>
+  </footer>
+
+  <!-- 공통 스크립트 -->
+  <script>
+    // 인증/헤더
+    const user = JSON.parse(localStorage.getItem("hrmCurrentUser"));
+    const authSection = document.getElementById("authSection");
+    if (user && user.name) {
+      authSection.innerHTML = `
+        <span class="text-sm text-gray-700 font-semibold">${user.name}님</span>
+        <a href="profile.html" class="text-sm text-blue-600 hover:underline">내 정보 수정</a>
+        <button onclick="logout()" class="text-sm text-red-600 hover:underline">로그아웃</button>
+      `;
+    }
+    function logout() {
+      localStorage.removeItem("hrmCurrentUser");
+      alert("로그아웃 되었습니다.");
+      window.location.reload();
+    }
+    function goTo(page) {
+      const u = JSON.parse(localStorage.getItem("hrmCurrentUser"));
+      if (!u || !u.name) { alert("로그인이 필요한 기능입니다. 로그인 후 이용해주세요."); return; }
+      window.location.href = page;
+    }
+
+    // =========================
+    // 이어서풀기: "가장 최근 저장본" + "저장 당시 문항번호"로 이동
+    // =========================
+    function resumeProgress() {
+      // 후보: 모든 hrmProgress_* / 구버전 단일키 / 최신포인터
+      const keys = Object.keys(localStorage).filter(k =>
+        k.startsWith("hrmProgress_") || k === "hrmProgress" || k === "hrmProgress_latest"
+      );
+
+      let latest = null;
+      let latestTs = -1;
+
+      for (const k of keys) {
+        try {
+          const p = JSON.parse(localStorage.getItem(k));
+          if (!p) continue;
+
+          // timestamp 우선, 없으면 savedAt/finishedAt/updatedAt 등 가능한 타임스탬프 파싱
+          const ts =
+            Number(p.timestamp || p.savedAt || p.updatedAt) ||
+            (p.finishedAt ? Date.parse(p.finishedAt) : 0) ||
+            0;
+
+          if (ts > latestTs) {
+            latest = p;
+            latestTs = ts;
+          }
+        } catch { /* 무시 */ }
+      }
+
+      if (!latest) {
+        alert("저장된 학습 정보가 없습니다.");
+        return;
+      }
+
+      // 기본 커서(문항번호): 저장된 current를 최우선, 없으면 1
+      const cursor = Math.max(1, parseInt(latest.current || 1, 10));
+
+      // 회차 기반
+      if (latest.year && latest.round && latest.mode) {
+        window.location.href = `solve/solve_${latest.year}_${latest.round}_${latest.mode}.html?cursor=${cursor}`;
+        return;
+      }
+      // 연도 랜덤
+      if (latest.type === "year_random" && latest.mode) {
+        window.location.href = `year_random_solve/solve_all_${latest.mode}.html?cursor=${cursor}`;
+        return;
+      }
+      // 챕터 기반
+      if (latest.chapter && latest.mode) {
+        // 챕터명에 공백/한글 가능 → 인코딩
+        const ch = encodeURIComponent(latest.chapter);
+        window.location.href = `chapter_solve/solve_${ch}_${latest.mode}.html?cursor=${cursor}`;
+        return;
+      }
+
+      alert("저장된 정보가 유효하지 않습니다.");
+    }
+  </script>
+
+  <!-- 퀵 통계 박스 -->
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const el = document.getElementById("quickStats");
+  if (!el) return;
+
+  // ---------- 유틸 ----------
+  const parse = (key, fallback = []) => {
+    try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback)); }
+    catch { return fallback; }
+  };
+  const escapeHTML = s => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  const pct = (n) => (Math.round(n * 1000) / 10).toFixed(1); // 한 자리 소수, 반올림
+
+  // ---------- 스토리지 읽기 ----------
+  const u = parse("hrmCurrentUser", null);
+  if (!u || !u.email) { el.innerHTML = ""; return; }
+
+  // 결과는 두 스키마(배열/answers포함)를 모두 지원
+  const rawAll = parse("hrmResultsAll");
+  const rawFallback = rawAll.length ? rawAll : parse("hrmResults");
+  const users = parse("hrmUsers");
+
+  // ---------- 정규화 ----------
+  // 통합 스키마: { email, userAnswer, correctAnswer, isCorrect }
+  const normalize = (arr) => {
+    if (!Array.isArray(arr) || !arr.length) return [];
+    if (arr[0] && arr[0].answers) {
+      // [{answers:[...]}] 형태
+      const acc = [];
+      arr.forEach(a => (a.answers || []).forEach(ans => {
+        const email = ans.email || u.email; // 과거 데이터 백필
+        acc.push({
+          email,
+          userAnswer: ans.userAnswer,
+          correctAnswer: ans.correctAnswer,
+          isCorrect: typeof ans.isCorrect === "boolean"
+            ? ans.isCorrect
+            : (ans.userAnswer !== undefined && ans.correctAnswer !== undefined && ans.userAnswer === ans.correctAnswer)
+        });
+      }));
+      return acc;
+    }
+    // 평평한 배열 형태
+    return arr.map(r => ({
+      email: r.email || u.email,
+      userAnswer: r.userAnswer,
+      correctAnswer: r.correctAnswer,
+      isCorrect: typeof r.isCorrect === "boolean"
+        ? r.isCorrect
+        : (r.userAnswer !== undefined && r.correctAnswer !== undefined && r.userAnswer === r.correctAnswer)
+    }));
+  };
+
+  const all = normalize(rawFallback);
+
+  // 내 기록
+  const mine = all.filter(r => r.email === u.email);
+  const myTotal = mine.length;
+  const myCorrect = mine.filter(r => r.isCorrect).length;
+  const myRate = myTotal ? pct(myCorrect / myTotal) : "0.0";
+
+  // ---------- 랭킹 집계(풀이 수 기준, 동률은 공동순위) ----------
+  const countByEmail = all.reduce((m, r) => (m[r.email] = (m[r.email] || 0) + 1, m), {});
+  const sorted = Object.entries(countByEmail).sort((a, b) => b[1] - a[1]);
+  const userCount = sorted.length;
+
+  // 공동 순위 계산
+  let myRank = 0;
+  let prevCount = null, rankCursor = 0;
+  sorted.forEach(([email, cnt], i) => {
+    if (cnt !== prevCount) rankCursor = i + 1; // 같은 점수면 같은 순위
+    if (email === u.email) myRank = rankCursor;
+    prevCount = cnt;
+  });
+
+  // 바로 위 사용자
+  let neighborHTML = "";
+  if (myRank > 1) {
+    const myCount = countByEmail[u.email] || 0;
+    const upper = sorted.find(([_, cnt]) => cnt > myCount);
+    if (upper) {
+      const [prevEmail, prevCount2] = upper;
+      const prevUser = users.find(x => x.email === prevEmail);
+      const prevName = prevUser ? prevUser.name : prevEmail;
+      neighborHTML = `<div class="mt-1 text-xs text-gray-600">한 단계 위: <b>${escapeHTML(prevName)}</b> (${prevCount2}문제)</div>`;
+    }
+  }
+
+  // ---------- 렌더 ----------
+  const nameSafe = escapeHTML(u.name || u.email || "사용자");
+  let html = "";
+
+  if (myTotal === 0) {
+    html = `
+      <div class="text-base" role="status" aria-live="polite">
+        <span class="font-bold text-blue-700">${nameSafe}</span> 님의 누적 학습<br>
+        <span class="ml-2 font-bold text-lg">아직 풀이 내역이 없습니다.</span><br>
+        <span class="text-gray-600">지금 첫 문제를 풀고 랭킹에 도전하세요!</span>
+        <div class="mt-2 flex justify-center gap-2">
+          <a href="select.html" class="underline text-green-600 font-semibold">문제 풀기 시작</a>
+          <a href="leaderboard.html" class="underline text-purple-600">리더보드</a>
+        </div>
+      </div>`;
+  } else if (userCount <= 1) {
+    html = `
+      <div class="text-base" role="status" aria-live="polite">
+        <span class="font-bold text-blue-700">${nameSafe}</span> 님의 누적 학습<br>
+        <span class="ml-2 font-bold">${myTotal}</span> 문제 풀이, 정답률 <span class="font-bold">${myRate}%</span><br>
+        <span class="text-lg font-bold text-yellow-600">현재 1위! 👑</span>
+        <div class="mt-2 text-sm text-green-700 font-semibold">나만의 성장 랭킹, 계속 기록을 쌓아보세요!</div>
+        <div class="mt-2 flex justify-center gap-2">
+          <a href="stats.html" class="underline text-blue-500">내 통계 더보기</a>
+          <a href="leaderboard.html" class="underline text-purple-600">리더보드</a>
+        </div>
+      </div>`;
+  } else {
+    html = `
+      <div class="text-base" role="status" aria-live="polite">
+        <span class="font-bold text-blue-700">${nameSafe}</span> 님의 누적 학습<br>
+        <span class="ml-2 font-bold">${myTotal}</span> 문제 풀이, 정답률 <span class="font-bold">${myRate}%</span><br>
+        전체 랭킹 <span class="text-lg font-bold text-yellow-600">${myRank}위 / ${userCount}명</span>
+        ${neighborHTML}
+        <div class="mt-2 flex justify-center gap-2">
+          <a href="stats.html" class="underline text-blue-500">내 통계 더보기</a>
+          <a href="leaderboard.html" class="underline text-purple-600">리더보드</a>
+        </div>
+      </div>`;
+  }
+
+  el.innerHTML = html;
+});
+</script>
+
+  <!-- 학습 플랜 스크립트 -->
+  <script>
+    (function(){
+      const KEY = "hrmStudyPlanV1";
+      const $ = (id)=>document.getElementById(id);
+
+      const todayISO = new Date().toISOString().slice(0,10);
+      const defaultState = { dailyGoal: 20, weeklyGoal: 100, examDate: "", log: {} };
+
+      function load(){
+        try { return Object.assign({}, defaultState, JSON.parse(localStorage.getItem(KEY)||"{}")); }
+        catch { return {...defaultState}; }
+      }
+      function save(state){
+        localStorage.setItem(KEY, JSON.stringify(state));
+        $("saveToast").classList.remove("hidden");
+        setTimeout(()=>$("saveToast").classList.add("hidden"), 1200);
+      }
+
+      function startOfWeek(date){
+        const d = new Date(date); const day = (d.getDay()||7);
+        d.setDate(d.getDate() - (day-1)); d.setHours(0,0,0,0); return d;
+      }
+      function endOfWeek(date){
+        const s = startOfWeek(date); const e = new Date(s); e.setDate(s.getDate()+6);
+        e.setHours(23,59,59,999); return e;
+      }
+      function fmt(d){ return d.toISOString().slice(0,10); }
+
+      function calcStreak(state){
+        let streak = 0; const goal = Number(state.dailyGoal)||0;
+        for (let i=0;i<100;i++){
+          const dt = new Date(); dt.setDate(dt.getDate()-i);
+          const key = fmt(dt); const done = Number(state.log[key]||0);
+          if (done >= goal && goal>0) streak++; else break;
+        }
+        return streak;
+      }
+      function sumWeek(state, date){
+        const s = startOfWeek(date); let total = 0;
+        for (let i=0;i<7;i++){ const d = new Date(s); d.setDate(s.getDate()+i); total += Number(state.log[fmt(d)]||0); }
+        return total;
+      }
+
+      function render(){
+        const st = load();
+
+        $("dailyGoal").value = st.dailyGoal;
+        $("weeklyGoal").value = st.weeklyGoal;
+        $("examDate").value = st.examDate || "";
+
+        const todayDone = Number(st.log[todayISO]||0);
+        $("todayCount").textContent = todayDone;
+        $("todayLabel").textContent = `목표 ${st.dailyGoal}문제`;
+        const dailyPct = Math.min(100, st.dailyGoal? Math.round((todayDone/st.dailyGoal)*100):0);
+        $("barDaily").style.width = dailyPct + "%";
+        $("dailyPct").textContent = dailyPct + "%";
+        $("todayStatus").textContent = (st.dailyGoal>0 && todayDone>=st.dailyGoal) ? "✅ 달성" : "⏳ 진행중";
+
+        const now = new Date();
+        const ws = startOfWeek(now), we = endOfWeek(now);
+        const wsum = sumWeek(st, now);
+        const weeklyPct = Math.min(100, st.weeklyGoal? Math.round((wsum/st.weeklyGoal)*100):0);
+        $("barWeekly").style.width = weeklyPct + "%";
+        $("weeklyPct").textContent = weeklyPct + "%";
+        $("weekWindow").textContent = `${fmt(ws)} ~ ${fmt(we)} ( ${wsum}/${st.weeklyGoal} )`;
+
+        const todayIdx = (new Date().getDay()||7);
+        const daysLeft = 7 - todayIdx;
+        const remain = Math.max(0, (Number(st.weeklyGoal||0) - wsum));
+        const needPerDay = daysLeft>0 ? Math.ceil(remain / daysLeft) : remain;
+        $("weeklyHelp").textContent = (st.weeklyGoal? `남은 ${daysLeft}일 평균 ${needPerDay}문제 필요` : '');
+
+        if (st.examDate){
+          const dExam = new Date(st.examDate + "T00:00:00");
+          const diff = Math.ceil((dExam - new Date().setHours(0,0,0,0)) / (1000*60*60*24));
+          $("dday").textContent = diff>=0 ? `D-${diff}` : `D+${Math.abs(diff)}`;
+        } else {
+          $("dday").textContent = "—";
+        }
+
+        $("streak").textContent = calcStreak(st) + "일";
+      }
+
+      $("savePlanBtn").onclick = ()=>{
+        const st = load();
+        st.dailyGoal = Math.max(1, Number($("dailyGoal").value||0));
+        st.weeklyGoal = Math.max(1, Number($("weeklyGoal").value||0));
+        st.examDate  = $("examDate").value || "";
+        save(st); render();
+      };
+      $("resetPlanBtn").onclick = ()=>{
+        if (!confirm("학습 플랜을 초기화할까요?")) return;
+        localStorage.removeItem(KEY); render();
+      };
+      $("plusToday").onclick = ()=>{
+        const st = load();
+        st.log[todayISO] = Number(st.log[todayISO]||0) + 1;
+        save(st); render();
+      };
+      $("minusToday").onclick = ()=>{
+        const st = load();
+        st.log[todayISO] = Math.max(0, Number(st.log[todayISO]||0) - 1);
+        save(st); render();
+      };
+
+      render();
+    })();
+  </script>
+</body>
+</html>

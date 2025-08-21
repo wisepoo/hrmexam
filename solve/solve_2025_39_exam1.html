@@ -1,0 +1,2669 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>제39회 문제 풀이 - 시험모드1</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* 좌우 레이아웃 너비 */
+    main > section:first-child {
+      flex: 0 0 55%;
+      max-width: 55%;
+    }
+    main > section:last-child {
+      flex: 0 0 45%;
+      max-width: 45%;
+      min-width: 320px;
+    }
+
+    /* OMR 카드 스타일 */
+    .omr-question {
+      border: 1px solid #ccc;
+      padding: 0.5rem;
+      margin-bottom: 0.25rem;
+      border-radius: 0.25rem;
+      background-color: #f9fafb;
+      font-size: 1rem;
+    }
+    .omr-question.selected {
+      border-color: #3b82f6;
+      background-color: #dbeafe;
+    }
+    .omr-choice {
+      cursor: pointer;
+      padding: 0.3rem 0.5rem;
+      border-radius: 0.25rem;
+      user-select: none;
+      border: 1px solid transparent;
+      margin-right: 0.1rem;
+      font-weight: 600;
+      font-size: 1rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.8rem;
+      height: 1.8rem;
+      line-height: 1;
+    }
+    .omr-choice.selected {
+      background-color: #3b82f6;
+      color: white;
+      border-color: #2563eb;
+    }
+    .omr-choice:hover {
+      border-color: #3b82f6;
+    }
+    .omr-question-number {
+      font-weight: 700;
+      margin-bottom: 0.15rem;
+      cursor: pointer;
+      user-select: none;
+    }
+    #omrGrid > div {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    /* 결과 요약 텍스트 가독성 */
+    .result-box {
+      background-color: #fee2e2;
+      color: #991b1b;
+      padding: 1rem;
+      border-radius: 0.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      max-width: 600px;
+      word-break: break-word;
+      box-sizing: border-box;
+    }
+    .result-box.correct { background-color: #d1fae5; color: #065f46; }
+    .result-box.incorrect { background-color: #fee2e2; color: #991b1b; }
+    .result-text { flex: 1; white-space: normal; }
+    .review-btn {
+      border: 1px solid #3b82f6;
+      background: transparent;
+      color: #2563eb;
+      padding: 0.3rem 0.6rem;
+      border-radius: 0.3rem;
+      cursor: pointer;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .review-btn:hover { background-color: #eff6ff; }
+    .no-bullet { list-style-type: none; padding-left: 0; margin-left: 0; }
+    #questionDetail { white-space: pre-line; line-height: 2.0; }
+
+    /* detail 공통 박스 */
+   .detail-box {
+  border: 2px solid #444;
+  border-radius: 6px;
+  background: #fff;
+  margin: 10px 0;
+  padding: 4px 20px;   /* ← 16px → 4px 로 줄임 */
+  font-family: 'Malgun Gothic', Dotum, sans-serif;
+  line-height: 1.6;
+  }
+    }
+  </style>
+</head>
+<body class="bg-gray-100 text-gray-800 p-6">
+  <main class="max-w-7xl mx-auto bg-white p-6 rounded shadow flex gap-6 text-base" style="min-height: 80vh;">
+
+    <!-- 좌측 문제 풀이 영역 (55%) -->
+    <section class="flex-2/3 max-w-3xl flex flex-col">
+      <div class="flex justify-between items-center mb-4">
+        <div>
+          <label class="mr-2 font-medium">풀이 시간:</label>
+          <select id="timeSelect" class="border px-2 py-1 rounded">
+            <option value="30">30분</option>
+            <option value="50">50분</option>
+          </select>
+          <button onclick="startTimer()" class="ml-2 bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700">시작</button>
+          <button onclick="stopTimer()" class="ml-2 bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600">멈춤</button>
+        </div>
+        <div id="timer" class="text-red-600 font-bold text-lg"></div>
+      </div>
+
+      <h2 id="questionNumber" class="text-xl font-semibold mb-4"></h2>
+
+      <p id="questionText" class="mb-2"></p>
+      <div id="questionDetail" class="mb-4 text-gray-600 hidden"></div>
+      <form id="choicesForm" class="space-y-2 mb-4"></form>
+
+      <div class="mt-4 flex items-center justify-between">
+        <button type="button" onclick="goToBoardReport()" class="bg-rose-500 text-white px-4 py-2 rounded hover:bg-rose-600">
+          오류·질문 신고
+        </button>
+
+        <div class="flex items-center gap-2">
+          <button onclick="resetExam()" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">다시풀기</button>
+          <button onclick="saveProgressManual()" class="bg-yellow-500 text-white px-4 py-2 rounded hover:bg-yellow-600">임시 저장</button>
+          <span id="saveMessage" class="ml-2 text-green-600 hidden">✔ 저장되었습니다</span>
+        </div>
+      </div>
+
+      <div class="mt-6 flex justify-between items-center">
+        <button type="button" id="prevBtn" class="bg-gray-200 px-4 py-2 rounded hover:bg-gray-300" onclick="goToPrev()">← 이전 문제</button>
+        <button onclick="window.location.href='../index.html'" class="bg-gray-700 text-white px-5 py-2 rounded hover:bg-gray-800">홈으로 돌아가기</button>
+        <button type="button" id="nextBtn" class="bg-gray-200 px-4 py-2 rounded hover:bg-gray-300" onclick="goToNext()">다음 문제 →</button>
+      </div>
+    </section>
+
+    <!-- 우측 OMR 답안지 영역 (45%) -->
+    <section id="omrContainer" class="flex-1 overflow-y-auto max-h-[80vh] border border-gray-300 rounded p-3 bg-gray-50">
+      <h3 class="text-center font-bold mb-4">📋 OMR 답안지</h3>
+      <div id="omrGrid" class="grid grid-cols-2 gap-4 max-h-[70vh] overflow-y-auto"></div>
+    </section>
+  </main>
+
+
+
+
+  <script>
+   const problems = [
+ {
+        year: 2025,
+        round: 39,
+        number: 1,
+        part: 'part1',
+        chapter: 'ch1',
+        question: "다음 인적자원관리 유형에 대한 설명 중 각 유형별 특징과 인사부서의 역할에 대한 설명으로 가장 적합하지 않은 것은?",
+        difficulty_score: 30,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,
+        detail: [
+                 "※ 유형 / 특징 / 인사부서의 역할"
+                 ],
+        choices: [
+          "① 인사관리 / 인사 각 기능의 정리, 기능별 조정 및 조화 / 인사담당자 존재",
+          "② 인적자원관리 / 조직의 전략 및 목표와의 정합성 부족 / 인사부서 독립",
+          "③ 협의의 전략적 인적자원관리 / 경쟁우위 확보를 위한 주도적 역할 미흡 / 인사담당 임원 존재",
+          "④ 창의적 인적자원관리 / 인적자원을 조직 경쟁력의 원천으로 인식 / 조직의 비전 구축 주도"
+        ],
+        answer: [1],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.4 표1",
+        explanation: [
+          "- 인사관리: 기능별로 구분되어 있으나 기능별 조정은 미비한 상태"
+        ],
+        keypoint: [ 
+          "* 인적자원관리 전개과정 4단계",
+          ": 원시적 인사관리 → 인사관리(나름의 체계) → 인적자원관리 → 전략적 인적자원관리",
+          "* 조직의 인사시스템, 담당자 유무, 업무 범위에 따라 구분"
+        ]
+      },
+      {
+       year: 2025,
+       round: 39, 
+       number: 2,
+        part: 'part1',
+        chapter: 'ch3',
+        question: "다음 직무분석 절차와 직무정보수집 방법에 대한 설명 중 가장 적합하지 않은 것은?",
+        difficulty_score: 28,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,
+        choices: [
+          "① 직무분석은 배경정보의 수집, 직무분류표 작성, 대상 직무의 선정, 직무정보 수집의 절차로 진행된다.",
+          "② 직무분석의 결과물은 직무기술서와 직무명세서이다.",
+          "③ 관찰법은 직무가 수작업이거나 표준화되어 있는 반복적 활동인 경우에 효과적인 방법이다.",
+          "④ 직무정보의 수집은 객관적인 자료의 확보를 기초로 한다. 따라서 직무수행자의 정신적 활동은 제외되어야 한다."
+        ],
+        answer: [4],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.16, 18",
+        explanation: [
+        "① p.18 직무분석절차",
+        "② p.16",
+        "③ p18 관찰법",
+            ": 직무분석자가 직무수행자의 평상시 직무를 수행하는 것을 관찰하고 체계적으로 기록하는 방법, 반복적, 표준화된 작업(예: 제조업, 조립 작업 등)에 효과적, 비정형적이거나 창의적인 업무에는 부적합",  
+        "④ p18 면접법",
+            ": 정신적 활동(판단, 의사결정, 집중, 문제 해결 등)도 직무 수행에 있어 매우 중요한 요소, 직무명세서 작성 시 반드시 포함되어야 할 정보"
+        ],
+        keypoint: [ 
+          "* 직무분석 절차와 방법: 직무분석 절차, 직무정보수집 방법"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 3,
+        part: 'part1',
+        chapter: 'ch5',
+        question: "다음 직무평가 방법에 대한 설명 중 가장 적합하지 않은 것은?",
+        difficulty_score: 30,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,
+        choices: [
+          "① 점수법은 계량적 직무평가 방법이다.",
+          "② 비계량적 직무평가 방법에는 서열법과 분류법이 있다.",
+          "③ 한 회사의 직무급을 도입하기 위해서는 하나의 직무평가 방법을 사용하여야 한다.",
+          "④ 요소비교법은 계량적 직무평가 방법으로 직무 간의 상대적 가치의 평가가 용이하다."
+        ],
+        answer: [3],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.23, 24",
+        explanation: [
+        "① p.24 점수법",
+            ": 평가 요소별 점수를 부여하여 총점으로 직무 가치 비교",            
+        "② p.23 비계량적 방법: 서열법, 분류법",
+            "- 비계량적 방법은 점수를 사용하지 않고 상대적인 순서 비교나 분류만을 함",
+            "- 서열법: 평가자가 포괄적인 지식을 사용하여 직무 전체를 서로 비교, 순위를 매김",
+            "- 분류법: 직무를 사전에 분류해 둔 여러 등급에 각 직무를 적당히 판정하여 삽입",
+        "③ 여러 직무평가 방법을 병행하거나 보완적 활용 가능",
+            "점수법+요소비교법을 병행하기도 함",
+        "④ p.24 요소비교법",
+            ": 조직 내의 기준직무와 기준직무의 평가요소를 선정한 후 조직 내의 각 직무의 평가요소를 기준직무의 평가요소와 비교하여 직무간의 상대적 가치를 수량적으로 판단, 결정."
+        ],
+        keypoint: [ 
+          "* 직무평가 방법 중 비계량적, 계량적 평가방법 구분"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 4,
+        part: 'part1',
+        chapter: 'ch5',
+        question: "다음 우리나라 기업, 공공기관 등의 직무급 도입에 대한 설명 중 가장 적합하지 않은 것은?",
+        difficulty_score: 30,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,
+        choices: [
+          "① 2000년대 초반(2010년 이전) 소수의 대기업이 직무급을 도입했다.",
+          "② 1990년대 초반 신인사제도 도입을 기점으로 직무급 도입의 필요성이 제기되었다.",
+          "③ 공무원 조직에도 직무급이 도입된 사례가 있다.",
+          "④ 2019년 이후 공공기관에도 직무급이 도입되기 시작했다."
+        ],
+        answer: [2],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.26, 27 그림 5",
+        explanation: [
+        "① 2000년대 초중반부터 직무급 요소를 반영한 임금체계 도입",         
+        "② 신인사제도",
+            "- 성과주의, 연봉제, 팀제 중심으로 성과와 능력 중심 인사제도에 초점",
+            "- 직무급 논의는 2000년대 중반 이후 본격화",
+        "③ 이명박 정부에서 공공기관 부서장급 이상을 대상으로 성과연봉제 도입",
+            "박근혜 정부에서는 성과연봉제를 4급까지 확대",
+        "④ p.27 문재인 정부 직무급 도입(노사자율적 합의)",
+            "- 1997년 석유관리원, 새만금 개발공사, 산림진흥원, 한국재정정보원 등 직무급 도입"
+        ],
+        keypoint: [ 
+          "* 직무급의 개념, 공공기관 직무급 도입"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 5,
+        part: 'part1',
+        chapter: 'ch6',
+        question: "(주)ABC 기술팀의 직원은 팀장을 제외하고 7명이다. 최근 업무량 증가에 따라 인사팀에 인원 보충을 요청했다. 인사팀은 기술팀의 업무량이 적절한지 판단하기 위해, 기술팀 업무시간에 따른 필요인원 수를 계산해보기로 했다. 다음 중 팀장을 제외한 기술팀 팀원의 총 업무시간이 연 13,000시간이라 할 때, 다음 중 가장 적합한 것은?",
+        difficulty_score: 41,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,
+        detail: [
+            "(단, (주)ABC의 법정근무시간은 1,800시간, 회사의 전체 직원의 실제근로시간은 2,010시간이라고 가정하고, 여유율은 10%로 가정한다. 소수점 미만 반올림"
+        ],
+        choices: [
+          "① 기술팀 팀원의 인원수는 (주)ABC의 법정근무시간 기준으로 보았을 때 1명 정도의 충원이 필요하다.",
+          "② 기술팀 팀원의 인원수는 (주)ABC의 실제근무시간 기준으로 보았을 때 1명 이상의 충원이 필요하다.",
+          "③ 기술팀 팀원의 인원수는 (주)ABC의 법정근무시간 기준으로 보았을 때 현재 인원이 적정하다.",
+          "④ 기술팀 팀원의 인원수는 (주)ABC의 실제근무시간 기준으로 보았을 때 1명을 줄여야 한다."
+        ],
+        answer: [1],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.33",
+        explanation: [
+        "- 팀장 제외 기술팀 인원: 7명",
+        "- 연간 총 업무시간: 13,000 시간",
+        "- 법정근무시간: 1,800 시간",
+        "- 실제근무시간: 2,010 시간",
+        "- 여유율: 10%",,
+
+        "필요 인원 수= (총 업무시간/연간근로가능시간) X (1+여유율)",,    
+   
+        "- 법정근무시간 기준(1,800시간, 여유율 10%)",
+        "필요 인원 수= (13,000/1,800) X (1+0.10)= 7.94명 → 8명(소수점 반올림)",,   
+
+        "- 실제근무시간 기준(2,010시간, 여유율 10%)",
+        "필요 인원 수= (13,000/2,010) X (1+0.10)= 7.11명 → 7명(소수점 반올림)",,   
+
+        "법정근무시간 기준으로 보면 1명 정도 충원이 필요",
+        "실제근무시간 기준으로 보면 현재 인원으로 적정함"
+        ],
+        keypoint: [ 
+          "* 인력계획 수립: 정원산정과 인력조정"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 6,
+        part: 'part1',
+        chapter: 'ch7',
+        question: "다음 공공기관이 도입하고 있는 NCS 채용에 대한 설명 중 가장 적합하지 않은 것은?",
+        difficulty_score: 30,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,
+        choices: [
+          "① NCS 채용은 '모집공고', '서류전형', '필기시험', '면접'의 순서로 진행된다.",
+          "② 서류전형에서는 NCS 기반의 자기소개서(자소서)를 작성, 제출하게 하고 이를 NCS 기반의 평가기준에 근거하여 평가한다.",
+          "③ NCS 필기시험은 입사 후 조직생활에 필요한 NCS 직업기초능력 10가지를 모두 포함하여 출제된다.",
+          "④ 면접은 구조화된 면접이나 상황면접의 특성을 기초로 한 프레젠테이션 면접이나 심층면접이 진행된다."
+        ],
+        answer: [3],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.41, 42",
+        explanation: [
+        "① [그림 9] NCS 채용 절차",         
+        "② [그림 9] 서류전형",
+        "③ p.41 모든 공공기간이 10가지를 전부 출제하지는 않음",
+            "공공 기관의 조직생활 및 직무수행에 필요한 4~5개를 선정하여 출제함",
+        "④ NCS 기반 면접은 구조화 면접이 원칙",
+           "p.42 표 21 다양한 면접형태"
+        ],
+        keypoint: [ 
+          "* NCS 채용절차 구분",
+          "* NCS 직업기초능력: 10가지, 하위 역량 2개 이상(무조건 3개라는 표현은 틀림)"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 7,
+        part: 'part1',
+        chapter: 'ch10',
+        question: "다음 멘토링 제도의 도입 및 운영 사례 중 가장 적합하지 않은 것은?",
+        difficulty_score: 28,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,
+        choices: [
+          "① IBM에서 2004년에 도입한 섀도우 프로그램(Shadow Program)은 하루 동안 조직의 중역을 따라다니며 중역의 하루가 어떻게 구성되고 무슨 일을 하는지 보고 배우는 프로그램이다.",
+          "② Intel사는 2001년부터 2003년에 10만명 이상의 종업원이 참여하는 온라인 멘토링 프로그램을 운영하였다.",
+          "③ 삼성증권은 신입사원 한 명을 두 명의 선배사원(필드마스터, 후견인)이 이끄는 멘토링 제도를 운영하였다.",
+          "④ 멘토링은 멘티의 조직 적응(조직 사회화)을 위한 프로그램으로 멘토링 활동계획서를 멘티가 직접 작성한다."
+        ],
+        answer: [4],
+        answerType: 'all', 
+        source: "📖 HRM 전문가 교재 p.61, 62",
+        explanation: [
+        "① p.61 적절한 설명",         
+        "② p.62 적절한 설명",
+        "③ p.62 적절한 설명",
+        "④ 멘토링 활동계획서는 멘토가 주도적으로 작성",
+           "멘티와의 협의를 통해 멘토링 목표, 활동 내용, 일정, 방식 등을 공동설정"
+        ],
+        keypoint: [ 
+          "* 멘토링 도입 사례 이해(국내, 해외)"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 8,
+        part: 'part1',
+        chapter: 'ch8',
+        question: "다음은 역량구조화 면접에서 면접관의 질문과 면접결과 평가에 대한 원칙이다. 다음 중 가장 적합하지 않은 것은?",
+        difficulty_score: 28,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,
+        choices: [
+          "① 미래 가상 상황에 대한 의견 보다 과거 경험이나 행동을 물어야 한다.",
+          "② 후속직문을 통하여 과거 행동에 대한 구체적인 예를 이끌어내야 한다.",
+          "③ 면접위원은 독립성의 평가원칙에 따라 각자 평가하여야 하며 어떤 상황에서든 정보교환이나 토의는 금지되어야 한다.",
+          "④ 후속질문을 통하여 피면접자의 응답의 진위여부, 진실성을 확인해야 한다."
+        ],
+        answer: [3],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.44, 46",
+        explanation: [
+        "① p.44 둘째, 미래를 묻지 말고 과거의 경험이나 행동을 물어야 한다.",         
+        "② p.44 셋째, 적합한 설명", 
+        "③ p.46 '어떤 상황에서든'이 틀린 표현",
+            "- 단, 유일하게 자신만이 파악했거나 혹은 잘 듣지 못했던 부분에 대해 정보를 교환할 수 있다.",
+        "④ p.44 셋째, 적합한 설명"
+        ],
+        keypoint: [ 
+          "* 역량중심의 면접: 질문의 핵심 4가지(p.44)",
+          "* 면접관의 평가 요령(p.46)"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 9,
+        part: 'part1',
+        chapter: 'ch8',
+        question: "다음 평가센터(Assesment Center, AC)에 대한 설명 중 가장 적합하지 않은 것은?",
+        difficulty_score: 28,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,
+        choices: [
+          "① 서류함 기법(In-basket)은 여러 상황별 제시된 과제를 보고, 과제해결 방안을 도출하고 이를 발표하고, 질문에 응답하는 기법으로 문제해결 절차가 논리적인지를 평가한다.",
+          "② 평가센터는 실제 모의직무 상황을 가정함으로써 직무관련성이 높은 평가기법이다.",
+          "③ 평가센터는 복수의 평가기법을 사용함으로써 신뢰도가 높다.",
+          "④ 평가센터는 서류함 기법, 롤 플레이, 프레젠테이션, 집단토의 등의 복수의 기법을 활용한다."
+        ],
+        answer: [1],
+        answerType: 'all', 
+        source: "📖 HRM 전문가 교재 p.50, 51",
+        explanation: [
+        "① p.50 셋째, 서류함 기법",
+        "- 서류함 기법은 관리자나 리더의 자리에 놓은 각종 문서, 보고서, 지시사항 등을 보고 문제의 우선순위 결정, 의사결정, 업무지시 작성 등의 행동을 문서로 작성하는 핵심 지문은 프레젠테이션 기법에 대한 설명으로 틀린 내용",         
+        "② p.50 평가센터는 장소적 개념이 아니며, 모의직무 상황을 가정한 다양한 기법 사용, 직무관련성이 높은 것이 특징", 
+        "③ p.50 복수의 평가기법 사용, 신뢰도가 높은 것이 특징",
+        "④ p.50 구조화된 인터뷰 기법, 롤 플레이 기법, 서류함 기법, 프레젠테이션 기법, 집단토론 기법 등 활용"
+        ],
+        keypoint: [ 
+          "* 평가센터 개념",
+          "* 평가센터 사용 평가기법"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 10,
+        part: 'part1',
+        chapter: 'ch9',
+        question: "다음은 이직, 특히 신입사원의 이탈 원인과 이탈 방지 프로그램에 대한 설명이다. 다음 중 가장 적합하지 않은 것은?",
+        difficulty_score: 28,
+        difficulty_label: 'basic',
+        difficulty_tier: 2, 
+        choices: [
+          "① 신입사원의 이탈 원인 가운데 하나는 'Entry Shock'때문이다.",
+          "② Entry Shock을 방지하기 위하여 기업들은 채용과정에서 RJP를 실시한다.",
+          "③ 입사초기 1년 이내 이탈을 방지하기 위하여 멘토링 프로그램을 도입한다.",
+          "④ 신입사원 이탈의 중요한 원인은 기존 문화에 대한 비판이다. 이를 방지하고 신입사원 이탈을 방지하기 이하여 EVP 프로그램을 도입한다."
+        ],
+        answer: [4],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.53",
+        explanation: [
+        "① p.53 Entry Shock(진입 충격)", 
+        "- 채용 전에 가지고 있는 기대와 채용 후 기업에서의 자신의 역할과의 차이가 퇴사의 중요한 원인이 되고 있음",
+        "② p.52 많은 기업들은 신입사원의 진입 충격으로 인한 퇴사를 방지하기 위하여 채용과정에서 실제 조직에서의 직무상황을 상세히 알려주는 현실적 직무소개(RJP, Realistic Job Preview)를 실시한다.", 
+        "③ p.53 단계별 이직률 및 유지 프로그램",
+        "- 첫 번째 이직 단계는 신입사원 시기인 입사 1년 이내, 기업들은 이를 방지하기 위해 멘토링 프로그램 도입",
+        "④ p.53 세 번째 이직 단계",
+        "- 종업원 가치 제안 EVP(Employee Value Proposition)는 기업이 직원에게 제공하는 보상, 문화, 성장, 업무환경 등의 가치 제안을 의미",
+        "- 조직의 브랜딩, 유입 강화, 충성도 확보에 초점을 두는 행위",
+        "- 기존 조직문화에 대한 비판 방지 목적이 아님",
+        "- 신입사원의 이탈 원인은 기존 문화의 비판보다 적응 실패나 기대와의 괴리가 원인"
+        ],
+        keypoint: [ 
+          "* 신입사원 이탈 원인(p.51)",
+          "* 이직단계별 이직원인과 효과적 프로그램 구분(p.53, 54)"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 11,
+        part: 'part1',
+        chapter: 'ch11',
+        question: "다음 교육방법에 따른 특징과 장점에 대한 설명 중 가장 적합핟지 않은 것은?",
+        difficulty_score: 26,
+        difficulty_label: 'basic',
+        difficulty_tier: 2, 
+        choices: [
+          "① Role Play - 사례 연기로 꾸며 실제처럼 재현해 보는 교육으로 해결능력을 향상시키는 장점이 있다.",
+          "② OJT - 직장 내에서 자기 직무를 수행하면서 받는 informal Learning이다. 이는 현장실습이 어려운 사무직 직원의 능력개발에 유용하다.",
+          "③ Case Study - 과거 실제 사례를 중심으로 문제해결 방법을 도출하는 교육방법이다. 이는 교육 대상자로 하여금 문제해결능력을 키워주는 장점이 있다.",
+          "④ Sensitivity Traning - 다른 사람이 나의 행동을 어떻게 인식하는지를 앎으로써 상호작용 방법을 배우게 되는 것이 목적이다. 'T집단훈련'이라고도 한다."
+        ],
+        answer: [2],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.65",
+        explanation: [
+        "① 롤 플레이: 역할 연기", 
+        "- 실제 상황을 가상 시뮬레이션으로 연기하며 대처능력, 커뮤니케이션, 문제해결 능력 등을 높이는 데 효과적인 방법으로 현장 대응력과 문제해력 능력 향상에 장점이 있음",
+        "② OJT: 현장 훈련",
+        "- 현재 근무하는 직장에서 실무를 통해 배우는 현장 중심 교육",
+        "- 현업 실무자(상사, 선배)의 코칭/피드백을 통해 학습",
+        "- 보통 사무직보다는 생산직이나 기술직 등 실습이 필요한 직무에 더 효과적",
+        "③ Case Study: 사례 연구, 적절한 설명",
+        "- 중간 관리자 이상의 문제해결 능력 강화 교육에 적합",
+        "④ Sensitivity Traning: 감수성 훈련",
+        "- 적합한 설명"
+        ],
+        keypoint: [ 
+          "* 교육방법에 따른 구분"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 12,
+        part: 'part1',
+        chapter: 'ch12',
+        question: "다음 경력개발에서 중요한 역할을 하는 'Career Anchor'에 대한 설명 중 가장 적합하지 않은 것은?",
+        difficulty_score: 31,
+        difficulty_label: 'basic',
+        difficulty_tier: 2, 
+        choices: [
+          "① E.Schein 교수는 MIT 졸업생을 대상으로 졸업 후 경력변동 등을 추적 조사하여 5개의 경력 목표를 가지고 있는 것으로 파악했다.",
+          "② Career Anchor의 의미는 조직에 있는 모든 구성원이 빠른 승진만을 원하지 않고 다양한 경력목표나 지향점을 가지고 있다는 것이다.",
+          "③ E.Schein 교수는 시대변화와 사회의 다원화 등을 고려하여 Career Anchor를 9가지로 다시 정의하였다.",
+          "④ Career Anchor는 경력개발제도를 설계, 운영할 때 개인의 장점과 특성을 고려하여야 한다는 시사점을 제시한다."
+        ],
+        answer: [3],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.76, 78",
+        explanation: [
+        "① p.76 Career Anchor(경력 닻)", 
+        "- MIT 졸업생 44명 대상으로 경력 경로를 장기 추적, 연구",
+        "- 초기 5개 정도 식별, 후에 8가지 경력 닻으로 발전",
+        "② 각 개인은 나름대로 직업이나 회사를 선택하면서 다른 사람과 차별화되는 경력목표나 방향을 가지고 있다는 것",
+        "③ 9가지가 아닌 8가지로 구분, 틀린 설명",
+        "④ p.78 경력개발제도는 개인의 적성이나 기대치를 잘 반영하여야 한다는 시사점 제시"
+        ],
+        keypoint: [ 
+          "* Career Anchor(경력 닻)의 개념, 유형, 시사점"
+        ]
+       },
+      {
+        year: 2025,
+        round: 39,
+        number: 13,
+        part: 'part1',
+        chapter: 'ch10',
+        question: "다음은 멘토링과 코칭의 차이점에 대한 설명 중 가장 적합하지 않은 것은?",
+        difficulty_score: 31,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,  
+       choices: [
+          "① 멘토링은 개인의 성장 가능성과 실력향상에 초점을 둔다.",
+          "② 코칭은 직무를 중심으로 회사와 개인의 업무성과 향상에 초점을 둔다.",
+          "③ 멘토링은 구성원의 마인드, 태도, 정체성 등 행동 변화에 기초를 둔다.",
+          "④ 코칭은 성과 향상을 목적으로 한 감성적인 측면의 행동 변화를 포함한다."
+        ],
+        answer: [4],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.61",
+        explanation: [
+        "④ p.61 코칭은 직무를 중심으로 한 개인성과와 관련된 것에만 국한함",
+            "멘토링은 개인의 성장가능성을 위하여 마인드나 태도, 그리고 실력향상 등 개인의 감정적인 측면에서 지식전달까지 포함하고 있음"
+        ],
+        keypoint: [ 
+          "* 멘토링 개념",
+          "* 코칭과 멘토링의 차이점"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 14,
+        part: 'part1',
+        chapter: 'ch13',
+        question: "다음은 (주)ABC의 승진 등 인사발령 내용이다. 다음 사례에 대한 설명으로 것은?",
+        difficulty_score: 41,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,  
+        detail: [
+`<div style="border:2px solid #444; border-radius:5px; padding:16px 16px 13px 16px; background:#fff; margin:10px 0; font-family:Malgun Gothic,Dotum,sans-serif;">
+  <div style="margin-bottom:12px;">
+    (주)ABC는 매년 초에 승진, 이동 등 인사발령을 하며, 올해 초에는 다음과 같이 인사발령을 시행했다.
+  </div>
+  <div style="margin-bottom:12px;">
+입사 3년차인 홍길동은 G1에서 G2로 승격했다. 김유신은 입사 8년차이고 최근 몇 년간 인사평가에서 좋은 등급을 받아 올해 초 인사발령에서 G4로 승격되었다. 강감찬은 G4 차장이다. 올해 인사발령에서 재무팀장으로 발령을 받았다. 이순신은 올해 G4 4년차가 된다. 그래서 차장에서 부장으로 인사발령이 났다.  
+  </div>
+  <div>
+(주)ABC의 직급은 G1, G2, G3, G4 4개 직급체계이다. 직급별 체류연한은 G1 2년, G2 3년, G3 4년이다. 호칭은 G1은 주임, G2는 대리, G3는 과장, G4는 G4 3년까지는 차장, G4 4년차 이상은 부장으로 하고 있다. 조직은 팀제를 운영하고 있다.
+  </div>
+</div>`
+],
+        choices: [
+          "① 홍길동 - 자격승진",
+          "② 김유신 - 역진승진",
+          "③ 강감찬 - 직책승진",
+          "④ 이순신 - 대용승진"
+        ],
+        answer: [2],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.89",
+        explanation: [
+        "① 홍길동: 입사 3년차, G1 → G2 승격, G1 체류연한 2년 충족 후 3년차에 G2 승진함",
+            "자격 승진 해당",   
+        "② 김유신: 입사 8년차, G4로 승격",
+             "G1, G2, G3 각 체류연한 합삽을 하면 총 9년으로, 1년을 단축하여 G4로 승진한 것과 같음",
+             "성과 기반의 특진",
+        "③ 강감찬: 새로운 직책을 받았으므로, 직책승진",
+        "④ 이순신: G4 차장에서 부장으로 승진",
+            "G4 동일 직급 내 변경, 실질적 변화는 없이 직급 명칭이나 자격 호칭 등 형식적 승진. 즉 대용승진에 해당"
+        ],
+        keypoint: [ 
+          "* 직책승진, 자격승진, 대용승진(형식적 승진) 구분"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 15,
+        part: 'part1',
+        chapter: 'ch13',
+        question: "다음 직급, 호칭, 직책 대한 설명 중 가장 적합하지 않은 것은?",
+         difficulty_score: 26,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,  
+       choices: [
+          "① 직급은 직무수행의 곤란성과 책임성이 유사한 자격으로 과거에는 직급의 수가 많았으나 최근에는 직급을 통합하여 직급 수가 축소하거나 폐지하는 것이 추세이다.",
+          "② 직책은 개인에게 할당된 권한과 책임의 정도를 말한다. 조직에서는 과장, 차장, 부장 등으로 직책을 표현하고 있다.",
+          "③ 최근 호칭을 통일하여 계층적 조직의 비효율성을 제거하는 추세도 늘어나고 있다.",
+          "④ 3원 자격제도는 '직책승진', '직급승격', '호칭부여'를 분리, 운영하는 방법이다."
+        ],
+        answer: [2],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.84",
+        explanation: [
+        "① p.85 유연한 인사운영을 위해 직급 통합, 직급제 폐지 확산",
+        "② p.85 그림 22, 과장, 차장, 부장은 직책이 아니라 직위/호칭에 해당",
+            "팀장, 본부장, 실장 등 조직 내 역할과 책임을 나타내는 직책에 해당",
+        "③ 수평적 조직문화 정착을 위해 실시",
+        "④ p.85 3원 자격제도 도입이 필요, 직책승진, 직급승격, 호칭부여를 분리, 운영하는 것"
+        ],
+        keypoint: [ 
+          "* 직급/직위, 호칭/직책의 개념 구분",
+          "* 직급체계 변화 원인", 
+          "* 3원 자격제도 이해"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 16,
+        part: 'part1',
+        chapter: 'ch15',
+        question: "다음 중 평가 프로세스의 순서가 가장 올바르게 연결된 것은?",
+        difficulty_score: 28,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,  
+        choices: [
+          "① 성과목표 수립 - 조직 성과지표 도출 - 직원 업무목표 수립 - 성과평가 결과 점수화",
+          "② 역량평가 방법론 결정 - 역량평가 점수화 - 역량요소 도출 - 평가 결과의 활용",
+          "③ 조직 성과지표 도출 - 성과목표 수립 - 직원 업무목표 수립 - 성과평가 결과 점수화",
+          "④ 역량평가 방법론 결정 - 역량요소 도출 - 역량평가 및 점수화 - 평가 결과의 활용"
+        ],
+        answer: [1],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.105 그림 36",
+        explanation: [
+        "8단계 평가 프로세스",  
+        "- 1단계: 성과 목표 수립",
+        "- 2단계: 조직(팀) 성과지표(KPI) 도출",
+        "- 3단계: 직원 업무 목표(MBO) 수립",
+        "- 4단계: 성과평가 결과 점수화",
+        "- 5단계: 역량요소 도출",
+        "- 6단계: 역량평가 방법론 결정",
+        "- 7단계: 역량평가 및 점수화",
+        "- 8단계: 종합 평가 결과의 활용"
+        ],
+        keypoint: [ 
+          "* 8단계 평가 프로세스 순서의 정확한 구분"
+       ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 17,
+        part: 'part1',
+        chapter: 'ch17',
+        question: "다음 중 핵심성과지표의 측정 프로세스의 순서가 가장 올바르게 연결된 것은?",
+        difficulty_score: 31,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,  
+        choices: [
+          "① 주요과제 - 핵심 성과지표(KPI) 설정 - 목표 수준 - 가중치 - 측정근거 - 피드백",
+          "② 주요과제 - 핵심 성과지표(KPI) 설정 - 가중치 - 목표 수준 - 측정근거 - 피드백",
+          "③ 주요과제 - 목표 수준 - 핵심 성과지표(KPI) 설정 - 가중치 - 측정근거 - 피드백",
+          "④ 주요과제 - 핵심 성과지표(KPI) 설정 - 가중치 - 측정근거 - 목표 수준 - 피드백"
+        ],
+        answer: [2],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.113 그림 46",
+        explanation: [
+        "- 핵심성과지표의 측정 프로세스 순서",  
+        ": 주요과제 → 핵심성공요소(CSF) → 성과지표(KPI) → 가중치 → 목표 수준 → 측정근거 → 피드백 제공자"
+        ],
+        keypoint: [ 
+          "* 핵심성과지표(KPI)의 측정 프로세스 순서의 정확한 구분"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 18,
+        part: 'part1',
+        chapter: 'ch17',
+        question: "다음 중 일반적으로 성과지표 작성 양식에 들어갈 항목들로 가장 올바르게 연결된 것은?",
+        difficulty_score: 38,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,  
+        choices: [
+          "① KPI, Mission, 가중치, 목표수준, 점수, 산식, Feedback 제공자",
+          "② Vision, Evaluation, 가중치, 목표수준, 점수, 근거, 업무 관련자",
+          "③ KPI, BSC, Evaluation, 가중치, 목표수준, 점수, Feedback 제공자",
+          "④ KPI, CSF, 가중치, 목표수준, 점수, 근거, Feedback 제공자"
+        ],
+        answer: [4],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.113 그림 46",
+        explanation: [
+        "- 미션, 비전은 성과목표 설정 단계 (그림 40, P.109)에 해당",
+        "- BSC는 성과 평가 도구 중 하나",
+        "- 성과지표에는 KPI(핵심성과지표), CSF(핵심성공요소), 가중치(KPI별 중요도 비율), 목표수준(달성해야 할 수치 또는 기준), 측정점수, 성과근거(데이터, 실적 등), Feedback 제공자 포함"
+        ],
+        keypoint: [ 
+          "* 핵심성과지표(KPI) 측정 프로세스 상세 항목 확인"
+        ]
+      },
+     {
+        year: 2025,
+        round: 39,
+        number: 19,
+        part: 'part1',
+        chapter: 'ch18',
+        difficulty_score: 40,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,  
+        question: "다음 KPI(Key Performance Indicator)와 OKR(Objective Key Result)의 차이에 대한 설명 중 가장 올바르게 연결된 것은?",
+        detail: [
+                 "※ KPI / OKR"
+        ],
+        choices: [
+          "① 지표달성이 목적 / 목표달성, 노하우 축적, 성장이 목적",
+          "② 상한 없는 도전적 목표  / 최대 20% 초과 달성 시 만족",
+          "③ 분기별 즉각적 인정 / 연말 보상에 반영",
+          "④ 과정과 협업 중심 / 결과 중심"
+        ],
+        answer: [1],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.118",
+        explanation: [ 
+        "표 49",
+        "② KPI: 100% 달성이 기본, OKR: 50~70% 달성이 적정 가정",
+        "③ KPI: 연말 보상에 반영, OKR: 분기별 즉각적 인정 반영(누적결과 보상 연계)",
+        "④ KPI: 결과중심, OKR: 과정과 협업(Cooperation) 중심"
+        ],
+        keypoint: [ 
+        "* KPI와 OKR의 차이 구분"
+        ]
+      },
+     {
+        year: 2025,
+        round: 39,
+        number: 20,
+        part: 'part1',
+        chapter: 'ch18',
+        question: "다음 OKR(Objective Key Result)의 장점으로 가장 적합하지 않은 것은?",
+        difficulty_score: 31,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,  
+        choices: [
+          "① 반증 가능하고, 기한이 정해져 있으며, 쉽게 측정할 수 있는 유연한 목표설정",
+          "② 도전적인(BHAG) 목표를 손쉽게 설정",
+          "③ 개인의 뛰어난 역량이 성공의 핵심",
+          "④ 직원의 참여도 향상"
+        ],
+        answer: [3],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.118",
+        explanation: [ 
+        "OKR의 장점",
+        "③ 개인의 뛰어난 역량이 아닌 부서간 협업 강화를 중요하게 여김"
+        ],
+        keypoint: [ 
+        "* OKR의 장점"
+        ]
+      },
+     {
+        year: 2025,
+        round: 39, 
+       number: 21,
+        part: 'part1',
+        chapter: 'ch18',
+        question: "다음 OKR(Objective Key Result) 실행프로세스의 순서로 가장 올바르게 연결된 것은?",
+        difficulty_score: 31,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 목표설정 - 핵심결과 설정 - 연결성 확보 - 기간 설정 - 주기적인 검토 - 인정",
+          "② 목표설정 - 연결성 확보 - 핵심결과 설정 - 기간 설정 - 주기적인 검토 - 인정",
+          "③ 목표설정 - 기간 설정 - 핵심결과 설정 - 연결성 확보 - 주기적인 검토 - 인정",
+          "④ 목표설정 - 핵심결과 설정 - 기간 설정 - 연결성 확보 - 주기적인 검토 - 인정"
+        ],
+        answer: [4],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.119",
+        explanation: [ 
+        "OKR 실행 프로세스",
+        "목표 설정 → 핵심 결과 설정 → 핵심 결과는 반증 가능하고 측정 가능한 지표를 선택한다. → 기간 설정 → 연결성 확보 → 주기적인 검토 → OKR 결과에 대한 인정"
+        ],
+        keypoint: [ 
+        "* OKR 실행 프로세스 확인"
+        ]
+      },
+     {
+        year: 2025,
+        round: 39,
+        number: 22,
+        part: 'part1',
+        chapter: 'ch18',
+        question: "OKR(Objective Key Result)을 성공적으로 수행하기 위하여 OKR 수행 과정에서 사용되는 핵심도구로서 가장 중요한 3가지 수단이 있다. 이 3가지 수단으로 가장 올바르게 연결된 것은?",
+        difficulty_score: 31,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① Conversation - Feedback - Recognition",
+          "② Conversation - Key Results - Recognition",
+          "③ Objectives - Feedback - Recognition",
+          "④ Objectives - Key Results - Feedback"
+        ],
+        answer: [1],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.121 그림 47",
+        explanation: [ 
+        "CFR은 OKR을 성공적으로 수행하기 위하여 OKR 수행 과정에서 사용하게 되는 핵심 도구",
+        "- 대화(Conversation): 목표달성에 지속적 대화",
+        "- 피드백(Feedback): 진행상황을 평가하고 문제점 파악",
+        "- 인정(Recognition): 성과를 인정하고 동기를 부여"
+         ],
+       keypoint: [ 
+        "* CFR 정의 및 3가지 구성요소 확인"
+        ]
+      },
+     {
+        year: 2025,
+        round: 39,
+        number: 23,
+        part: 'part1',
+        chapter: 'ch19',
+        question: "OKR(Objective Key Result)을 성공적으로 수행하기 위하여 OKR 수행 과정에서 사용되는 핵심도구로서 가장 중요한 3가지 수단이 있다. 이 3가지 수단으로 가장 올바르게 연결된 것은?",
+        difficulty_score: 41,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+  detail: [
+`<div style="border:2px solid #444; border-radius:5px; padding:16px 16px 13px 16px; background:#fff; margin:10px 0; font-family:Malgun Gothic,Dotum,sans-serif;">
+  <div style="margin-bottom:12px;">
+역량(Competency)은 동일한 업무여건 하에서 보다 우수한 성과를 창출하는 직원과 그렇지 못한 직원간의 업무수행 방식에서 발견되는 행동 패턴의 차이를 파악하여 우수성과 창출에 기여하는 행동 양식의 요소를 구조화한 체계이다. 따라서 인사관리상의 직원양성 및 평가의 기준으로 활용되어 질 수 있다. 역량은 조직구성원들에게 요구되는 ( (a) ),  ( (b) ), ( (c) )를 모두 포함하는 개념이다.
+</div>`
+],
+        choices: [
+          "① (a) Knowledge - (b) Skill - (c) Attitude",
+          "② (a) Performance - (b) Skill - (c) Attitude",
+          "③ (a) Traits - (b) Knowledge - (c) Attitude",
+          "④ (a) Knowledge - (b) Traits - (c) Motives"
+        ],
+        answer: [1],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.123",
+        explanation: [ 
+        "-역량의 개념",
+        ": 지식(Knowledge), 기술(Skill), 태도(Attitude)를 모두 포함하는 개념"
+,        ],
+        keypoint: [ 
+        "* 역량의 개념과 구성요소인 KSA 정의"
+        ]
+      },
+     {
+        year: 2025,
+        round: 39,
+        number: 24,
+        part: 'part1',
+        chapter: 'ch19',
+        question: "다음 역량체계 구축 프로세스의 4단계로서 가장 올바르게 연결된 것은?",
+        difficulty_score: 28,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 핵심(공통)역량 - 직무역량 인터뷰 실시 - 역량 평가 방법론 선정 - 역량 프로파일 도출",
+          "② 기초역량 조사 - 리더십 역량 인터뷰 실시 - 직무역량 인터뷰 실시 - 역량 프로파일 도출",
+          "③ 기초역량 조사 - 핵심(공통)역량 선정 - 직무역량 인터뷰 실시 - 역량 프로파일 도출",
+          "④ 기초역량 조사 - 핵심(공통)역량 선정 - 역량 프로파일 도출 - 직무역량 인터뷰 실시"
+        ],
+        answer: [3],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.124 그림 51",
+        explanation: [ 
+        "역량체계 구축 프로세스",
+        "- 기초역량 조사 → 핵심(공통)역량 선정 → 직무역량 인터뷰 실시 → 역량 프로파일 도출"
+        ],
+        keypoint: [ 
+        "* 역량체계 구축 프로세스 순서 확인"
+        ]
+      },
+     {
+        year: 2025,
+        round: 39,
+        number: 25,
+        part: 'part1',
+        chapter: 'ch20',
+        question: "다음은 평가자가 범하기 쉬운 오류에 대한 설명이다. 다음 내용과 가장 적합한 것은?",
+        difficulty_score: 31,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+  detail: [
+`<div style="border:2px solid #444; border-radius:5px; padding:16px 16px 13px 16px; background:#fff; margin:10px 0; font-family:Malgun Gothic,Dotum,sans-serif;">
+  <div style="margin-bottom:12px;">
+               개인의 역량을 절대기준이 아닌 피평가자의 그룹별 기준을 형성하여 평가하는 경우를 의미한다. 예를 들어 모든 피평가자들이 중간 수준의 그룹이라고 가정하면, 그중에서 다소 나은 피평가자에게 상대적으로 높은 점수가 부여될 수 있다. 반대로 성과가 좋은 그룹의 피평가자들 중 다소 부족했던 피평가자는 상대적으로 매우 낮은 점수를 받을 수 있을 것이다.
+</div>`
+],  
+        choices: [
+          "① 후광효과",
+          "② 대비오류",
+          "③ 중심화 경향",
+          "④ 상대평가 오류"
+        ],
+        answer: [2],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.131",
+        explanation: [ 
+        "① 후광효과",
+        "- 한 분야에 있어서의 피평가자에 대한 호의적 또는 비 호의적인 인상이 다른 분야에 있어서의 피평가자에 대한 평가에 영향을 미치는 것을 의미함",
+        "② 대비오류",
+        "- 개인의 역량을 절대기준이 아닌, 피평가자의 그룹별 기준 형성하여 평가하는 경우를 의미함",
+        "③ 중심화 경향",
+        "- 피평가자들을 모두 중간점수로 평가하려는 경향",
+        "④ 상대평가 오류",
+        "- 일반적으로 사용하지 않는 용어"
+        ],
+        keypoint: [ 
+        "* 평가자가 범하기 쉬운 오류 확인"
+        ]
+      },
+     {
+        year: 2025,
+        round: 39,
+        number: 26,
+        part: 'part1',
+        chapter: 'ch21',
+        question: "다음 중 평가 결과의 적용에 있어서 성과/역량 Matrix의 각 사분면에 따른 정의로서 가장 적합한 것은?",
+       difficulty_score: 28,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 성과 high, 역량 high - Potential",
+          "② 성과 high, 역량 low - Diligent",
+          "③ 성과 low, 역량 low - Diligent",
+          "④ 성과 low, 역량 low - Potential"
+        ],
+        answer: [2],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.135 그림 55",
+        explanation: [ 
+        "성과/역량 Matrix 확인",
+        "- 성과 high, 역량 high - Star, 고성과 & 고잠재력, 승진/핵심인재 대상",
+        "- 성과 high, 역량 low - Diligent, 열심히는 하지만 성장 잠재력이 낮음, 현재 직무 유지 적절",
+        "- 성과 low, 역량 high - Potential, 성장 가능성은 높으나 현재 성과 미흡",
+        "- 성과 low, 역량 low - Poor, 성과도 낮고 잠재력도 낮음, 개선 또는 퇴출 고려 대상"
+         ],
+       keypoint: [ 
+        "* 성과/역량 Matrix 각 영역 개념 이해"
+        ]
+      },
+     {
+        year: 2025,
+        round: 39,
+        number: 27,
+        part: 'part1',
+        chapter: 'ch22',
+        question: "다음 중 보상시스템 설계 시 고려사항으로 가장 적합한 것은?",
+       difficulty_score: 30,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 내부적 형평성, 성과연동, 적절성, 납득성, 유연성, 자원보호, 배타성",
+          "② 내부적 형평성, 성과연동, 적절성, 납득성, 유연성, 자원보호, 보편성",
+          "③ 내부적 형평성, 성과연동, 적절성, 납득성, 보장성, 자원보호, 고유성",
+          "④ 내부적 형평성, 성과연동, 적절성, 납득성, 유연성, 자원보호, 고유성"
+        ],
+        answer: [4],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.138",
+        explanation: [
+        "보상 시스템 설계의 고려사항",
+        "- 내부적 형평성: 조직의 내부적 가치 및 성과창출 기여도를 고려한 설계가 되었는가이다. 공평한 분배보다 공정하게 설계되었는가가 더욱 중요",
+        "- 성과연동: 성과평가 결과와 연동된 보상시스템인지",
+        "- 적절성: 회사의 인건비 관점에서 예측 가능하고 감당해야 함",
+        "- 납득성: 직원들이 보상시스템을 이해할 수 있고 의사소통에 문제가 없어야 함",
+        "- 유연성: 시장 환경에 따라서 어느 정도는 유연하게 대처해야 함, 회사 성과와의 연계성 중요",
+        "- 자원 보호: 자원을 보호하고 인적자원 유지 및 확보가 가능해야 함",
+        "- 고유성: 업무의 특성이나 회사의 고유한 문화를 반영해야 함"
+        ],
+        keypoint: [ 
+        "* 보상 시스템 설계의 고려사항"
+        ]
+      },
+     {
+        year: 2025,
+        round: 39,
+        number: 28,
+        part: 'part1',
+        chapter: 'ch22',
+        question: "다음 중 보상시스템 설계 시 고려사항으로 가장 적합한 것은?",
+        difficulty_score: 22,
+        difficulty_label: 'beginner',
+        difficulty_tier: 1,   
+        choices: [
+          "① 기본급, 수당, PS",
+          "② 기본급, 정기상여금, 수당",
+          "③ 기본급, 정기상여금, 인정",
+          "④ 기본급, 정기상여금, PS"
+        ],
+        answer: [2],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.144 그림 62",
+        explanation: [ 
+        "보상 항목의 구성",
+        "- 고정급(Fixed Pay): 기본급, 정기상여금, 수당",
+        "- 변동급(Variable Pay): 성과급, PS"
+        ],
+        keypoint: [ 
+        "* 보상 항목의 구성(고정급/변동급)"
+        ]
+      },
+     {
+        year: 2025,
+        round: 39,
+        number: 29,
+        part: 'part1',
+        chapter: 'ch25',
+        question: "다음은 성과급 지급에 있어서 목표 지급률의 결정에 관한 설명이다. 다음 내용과 가장 가까운 용어로 적합한 것은?",
+        difficulty_score: 28,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+detail: [
+`<div style="border:2px solid #444; border-radius:5px; padding:16px 16px 13px 16px; background:#fff; margin:10px 0; font-family:Malgun Gothic,Dotum,sans-serif;">
+  <div style="margin-bottom:12px;">
+                 Incentive 지급이 시작되는 임계점으로서 성과달성률이 이 지점에 못 미치면 성과급 지급도 없다.
+</div>`
+],  
+        choices: [
+          "① Cap",
+          "② Marginal Line",
+          "③ Threshold",
+          "④ Breakeven"
+        ],
+        answer: [3],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.151",
+        explanation: [ 
+        "목표 지급률의 결정 용어 설명",
+        "① Cap: 성과가 증가되어도 인센티브가 증가되지 않는 지점, 무한정 인센티브를 제공하지 않음",
+        "② Marginal Line: 경제학 용어, 한계선 또는 변화율 관련 개념을 설명하는 용어",
+        "③ Threshold: 성과급 인센티브 지급이 시작되는 임계점, 성과달성률이 이 지점에 못 미치면 성과급 지급도 없음",
+        "④ Breakeven: 수익-비용을 결정짓는 손익분기점, 재무 개념용어로 성과급 지급 기준선과 다름"
+        ],
+        keypoint: [ 
+        "* 목표 지급률의 결정 용어"
+        ]
+      },
+ {
+        year: 2025,
+        round: 39,
+        number: 30,
+        part: 'part1',
+        chapter: 'ch26',
+        question: "다음 중 선택적 복리후생제도(Flexible benefit)의 장점으로서 가장 적합하지 않은 것은?",
+        difficulty_score: 26,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 개인의 복리후생에 대한 욕구를 시의적절하게 반영함",
+          "② 자신의 복리후생제도 설계에 직접 참여함으로서 자율성과 책임 역량을 강화함",
+          "③ 추가적 비용 없이 새로운 제도의 도입 가능, 선택의 폭이 넓어짐",
+          "④ 노동조합 혹은 근로자대표의 참여가 배제됨으로써 개인의 선택이 강화됨"
+        ],
+        answer: [4],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.155",
+        explanation: [ 
+        "선택적 복리후생의 장점",
+        "①, ②, ③ 적절한 설명",
+        "- 직원의 필요는 충족하면서 총 복지비용의 수준을 제한함으로써 노동비용의 증가를 억제",
+        "- 비용이 사전에 예측되므로 노동비의 안정적인 통제가 가능",
+        "- 노동조합 혹은 근로자대표를 선택적 복리후생제도의 계획에서부터 실행 및 사후평가과정에 참여하게 함으로써 노사 간의 협력을 증진시킴",
+        "④ 참여 배제는 오히려 법적, 절차적 문제를 야기할 수 있음"
+        ],
+        keypoint: [ 
+        "* 선택적 복리후생제도 장/단점 확인",       
+        "* 선택적 복리후생제도 유형 확인",
+        "* 선택적 복리후생제도 포인트 계산 문제 확인(p.156)"
+        ]
+      },
+ {
+        year: 2025,
+        round: 39,
+        number: 31,
+        part: 'part2',
+        chapter: 'ch27',
+        question: "다음 중 근로기준법상 사용자에 대한 설명으로 가장 적합하지 않은 것은? (다툼이 있는 경우에는 판례에 의함)",
+        difficulty_score: 34,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 근로기준법은 그 적용대상이 되는 사용자를 '사업주 또는 사업경영담당자, 그 밖에 근로자에 관한 사항에 대하여 사업주를 위하여 행위하는자'로 정의하고 있다, 이는 근로계약을 체결하는 당사자인 사업주 외에도 근로관계에서 근로자에 대한 실질적 권한을 행사하는 자까지 넓게 사용자로 파악함으로써 근로기준법의 실효성을 높이고자 하는 취지이다.",
+          "② '사업주'란 근로자를 사용하여 사업을 행하는 자를 말한다. 개인 기업의 경우에는 개인을 의미하고, 법인기업인 경우에는 법인 그 자체를 말한다.",
+          "③ '사업경영담당자'라 함은 사업주로부터 사업경영의 전부 또는 일부에 대하여 포괄적 위임을 받고 권한을 행사하거나 책임을 부담하는 자를 말한다.",
+          "④ '근로자에 관한 사항에 대하여 사업주를 위하여 행위하는 자'는 채용,인사,급여,후생, 노무관리 및 재해방지 등의 근로조건의 결정 또는 근로의 제공에 관하여 지휘,명령 내지 감독을 할 수 있는 일정한 책임과 권한이 사업주에 의하여 주어진 자를 말한다. 이와 같은 책임과 권한의 유무는 형식적인 직명에 따른다."
+        ],
+        answer: [4],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.166",
+        explanation: [ 
+        "근기법상 사용자는 '사업주 또는 사업경영담당자, 그 밖에 근로자에 관한 사항에 대하여 사업주를 위하여 행위하는자'를 말함(근기법 제2조 제1항 제2호)",
+        "④ ~이와 같은 책임과 권한의 유무는 형식적 직명이 아니라 구체적인 책임과 권한에 의해 판단됨"
+        ],
+        keypoint: [ 
+        "* 근로자 개념 및 사용자 개념",       
+        "* 판례상 근로자성 판단기준",
+        "* 근로자성 판단기준(12가지 지표), 상당한 지휘감독(구체적 지휘감독에서 상당한 지휘감독으로 변경), 형식적 징표(기본급이나 고정급, 근로소득세, 사회보장제도)가 인정되지 않는다고 근로자성이 부인되지 않음"
+        ]
+      },
+ {
+        year: 2025,
+        round: 39,
+        number: 32,
+        part: 'part2',
+        chapter: 'ch27',
+        question: "다음 중 근로기준법의 제 원칙에 대한 설명으로 가장 옳지 않은 것은? (다툼이 있는 경우에는 판례에 의함)",
+        difficulty_score: 39,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 근로기준법에 따르면, 근로조건은 근로자와 사용자가 동등한 지위에서 자유의사에 따라 결정하여야 하며, 취업규칙을 불이익하게 변경하는 경우에는 근로자의 집단적 동의를 얻어야 한다.",
+          "② 사용자는 근로자가 근로시간 중에 선거권, 그 밖의 공민권 행사 또는 공(公)의 직무를 집행하기 위하여 필요한 시간을 청구하면 거부하지 못한다. 다만, 그 권리 행사나 공의 직무를 수행하는 데에 지장이 없으면 청구한 시간을 변경할 수 있다.",
+          "③ 근로기준법에서는 '사용자는 근로자에 대하여 남녀의 성을 이유로 차별적 대우를 하지 못하고, 국적, 신앙 또는 사회적 신분을 이유로 근로조건에 대한 차별적 처우를 하지 못한다.' 라고 하여 균등처우의 원칙을 규정하고 있다.",
+          "④ 근로기준법이 정하고 있는 근로조건은 최저기준이므로 이러한 최저기준에 미달하는 근로조건을 정한 근로계약은 그 부분에 한하여 무효이고, 무효로 된 부분은 근로기준법이 정한 기준에 따른다. 근로자가 법정 최저기준에 미달하는 근로조건에 동의할 경우 이러한 동의는 유효하다."
+        ],
+        answer: [4],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.168",
+        explanation: [ 
+        "④ 법정 최저기준에 미달하는 근로조건은 근로자가 동의한 경우에도 무효임"
+        ],
+        keypoint: [ 
+        "<strong>* 근로기준법의 원칙</strong>",
+        "① 최저기준의 설정 및 강제: 근기법은 최저기준, 미달시 부분무효 → 근기법 적용, 근로자가 동의해도 최저기준 위반은 무효",
+        "② 근로조건 대등 결정: 근로자와 사용자가 동등한 지위에서 자유의사에 따라 결정",
+        "③ 근로조건의 준수: 근로자와 사용자 모두 성실이행 준수의무",
+        "④ 균등처우: 성, 국적, 신앙, 사회적 신분에 따른 차별금지",
+        "⑤ 강제근로 금지: 정신상&신체상 자유 구속 금지",
+        "⑥ 폭행금지: 어떠한 이유로도 금지",
+        "⑦ 중간착취 배제: 법률(직업안정법, 파견법)에 따르지 않고 영리로 취업 개입 금지",
+        "⑧ 공민권 행사: 선거권, 공민권행사, 공의 직무에 필요한 시간 청구시 거부 금지, 공의 직무 수행에 지장이 없으면 시간 변경 가능"
+        ]
+      },
+ {
+        year: 2025,
+        round: 39,
+        number: 33,
+        part: 'part2',
+        chapter: 'ch28',
+        question: "다음 중 근로계약의 효력과 관련된 설명으로 옳은 것의 개수는? (다툼이 있는 경우에는 판례에 의함)",
+        difficulty_score: 34,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+detail: [
+`<div style="border:2px solid #444; border-radius:5px; padding:16px; background:#fff; margin:10px 0; font-family:'Malgun Gothic',Dotum,sans-serif; line-height:1.6;">
+  <div style="margin-bottom:12px;">
+    <strong>가.</strong> 근로기준법에 정한 기준에 미치지 못하는 근로조건을 정한 근로계약은 그 부분에 한하여 무효로 된다.<br>
+    이 경우 무효로 된 부분은 근로기준법에 정한 기준에 의한다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>나.</strong> 근로기준법에서 정한 기준을 상회하는 근로조건을 정한 근로계약은 유효하며, 근로기준법에 우선하여 그 근로자의 근로조건의 규율 규범이 된다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>다.</strong> 취업규칙에서 정한 근로조건의 기준과 근로계약에서 정한 근로조건의 기준이 서로 다른 경우, 취업규칙에 정한 기준에 미달하는 근로조건을 정한 근로계약은 전체가 유효하다.
+  </div>
+  <div>
+    <strong>라.</strong> 단체협약에 정한 근로조건 기타 근로자의 대우에 관한 기준에 위반하는 취업규칙 또는 근로계약은 무효가 되며, 무효로 된 부분이나 근로계약에 규정되지 아니한 사항은 단체협약에 정한 기준에 의한다.
+  </div>
+</div>`
+],  
+        choices: [
+          "① 1개",
+          "② 2개",
+          "③ 3개",
+          "④ 4개"
+        ],
+        answer: [3],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.173",
+        explanation: [
+        "가. (○)",
+        "나. (○)",
+        "다. (X) 취업규칙에서 정한 기준에 미달하는 근로조건을 정한 근로계약은 그 부분에 관하여는 무효로 한다. 이 경우 무효로 된 부분은 취업규칙에 정한 기준에 따른다. (근기법 제97조)",
+        "라. (○)"
+        ],
+        keypoint: [ 
+        "<strong>* 근로기준법, 취업규칙, 단체협약의 강행적, 보충적 효력</strong>",
+        "<strong>* 유리조건 우선원칙</strong>",
+        "- 근로기준법, 취업규칙, 근로계약 중 상호간 근로조건이 다를 경우 유리조건이 우선 적용",
+        "- 단체협약의 경우 유리조건 우선원칙 적용여부에 대한 긍정설/부정설('위반'하는)"
+        ]
+      },
+ {
+        year: 2025,
+        round: 39,
+        number: 34,
+        part: 'part2',
+        chapter: 'ch28',
+        question: "다음 중 근로기준법 제20조의 위약 예정의 금지에 관한 설명으로 가장 적합하지 않은 것은? (다툼이 있는 경우에는 판례에 의함)",
+        difficulty_score: 32,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 근로기준법 제20조는 근로계약의 불이행에 대한 위약금 또는 손해배상액을 예정하는 계약을 금지하고 있다. 판례에 따르면 근로기준법 제20조가 금지하는 위약금 또는 손해배상액의 예정이란 '근로자의 근로계약 불이행을 이유로 사용자에게 어떤 손해가 어느 정도 발생하였는지를 묻지 않고 바로 일정 금액을 배상하도록 하는 약정'을 의미한다.",
+          "② 위약금이란 근로자의 채무불이행의 경우 근로자가 사용자에게 지급할 것을 미리 약정하는 금액이다.",
+          "③ 위약예정금지 위반의 예로 사용자와 신원보증인이 실 손해에 대한 배상의 보증을 목적으로 하는 신원보증계약의 체결이 있다.",
+          "④ 판례에 따르면 근로자가 약정한 근무 기간 이전에 퇴직한 경우 사용자에게 어떤 손해가 어느 정도 발생하였는지 묻지 않고 바로 소정 금액을 사용자에게 지급하기로 하는 약정은 효력이 없으며, 근로자가 약정한 근무 기간 이전에 퇴직하였다는 이유로 근로자에게 당연히 지급되어야 할 임금을 반환하기로 하는 약정 역시 효력이 없다."
+        ],
+        answer: [3],
+        answerType: 'all', 
+        source: "📖 HRM 전문가 교재 p.181",
+        explanation: [ 
+        "③ 손해배상액의 '예정'이 금지되는 것이지 실손해에 대한 배상청구는 가능함, 실손해에 대한 배상 목적의 신원보증계약은 위약예정금지 위반이 아님"
+       ], 
+        keypoint: [ 
+        "<strong>* 위약예정 금지 효과</strong>",
+        "- 500만원 이하 벌금",
+        "- 위약예정 계약 체결하면 위반성립(실제 청구여부와 무관), 계약의 효력 없음",
+        "<strong>* 연수비 반환약정의 유효성</strong>",
+        "- 연수비 상환의무 면제 취지의 약정",
+        "- 근로자가 부담할 성질의 비용",
+        "- 약정 근무기간 및 상환비용의 적정성"
+        ]
+      },
+     {
+        year: 2025,
+        round: 39,
+        number: 35,
+        part: 'part2',
+        chapter: 'ch29',
+        question: "다음 중 임금에 대한 설명으로 옳은 것의 개수는? (다툼이 있는 경우에는 판례에 의함)",
+        difficulty_score: 44,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+detail: [
+`<div style="border:2px solid #444; border-radius:5px; padding:16px; background:#fff; margin:10px 0; font-family:'Malgun Gothic',Dotum,sans-serif; line-height:1.6;">
+  <div style="margin-bottom:12px;">
+    <strong>가.</strong> 임금의 법적 성격에 관하여, 판례는 과거 임금이분설을 취하기도 하였지만, 이후 1995년 전원합의체 판결은 '모든 임금은 근로의 대가이므로, 현실의 근로제공을 전제로 하지 않고 단순히 근로자의 지위에 기하여 발생한다는 생활 보장적 임금이란 있을 수 없다.'고 하여 임금이분설을 폐기하고 임금일체설의 입장을 취하고 있다.<br>
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>나.</strong> 결혼축의금, 조위금, 상병위로금 등은 원칙적으로 근로의 대가로 볼 수 없어 임금이 아니다. 다만, 주택자금·학자금의 대여 등은 근로자에게 이익이 발생하므로 임금에 해당한다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>다.</strong> 상여금·성과급의 경우 취업규칙 등에 지급조건·금액·시기가 정해져 있거나 관행상 전체 종업원에게 일정 금액을 지급한 경우에는 임금으로 인정되지만, 구체적인 지급기준을 정함이 없이 그 지급이 사용자의 재량에 맡겨져 있거나 경영의 성과에 따라 일시적·불확정적으로 지급되는 경우에는 임금으로 인정되지 않는다.
+  </div>
+  <div>
+    <strong>라.</strong> 작업용품 구입비, 출장비, 일·숙직 당일의 식비, 업무추진비, 정보활동비 등 근로제공에 실제로 소요된 비용을 변상하는 성격의 금품인 경우에도 근로제공과 관련이 있으므로 근로의 대가인 임금으로 볼 수 있다.
+  </div>
+</div>`
+],  
+        choices: [
+          "① 1개",
+          "② 2개",
+          "③ 3개",
+          "④ 4개"
+        ],
+        answer: [2],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.184",
+        explanation: [ 
+        "가. (○)",
+        "나. (X) 주택자금, 학자금은 의례적, 호의적 성격의 금품으로 임금이 아님",
+        "다. (○)",
+        "라. (X) 작업용품 구입비, 출장비, 일·숙직 당일의 식비, 업무추진비, 정보활동비 등 근로제공에 실제로 소요된 비용을 변상하는 성격의 금품인 경우 임금이 아님"
+        ],
+        keypoint: [ 
+        "<strong>* 임금의 개념 및 수당별 임금해당여부</strong>",
+        "- 근기법상 임금은 “근로의 대가”로 지급하는 일체의 금품을 말함 ",
+        "- 단체협약, 취업규칙, 근로계약, 관행에 따라 사용자에게 지급의무가 있는 것"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 36,
+        part: 'part2',
+        chapter: 'ch29',
+        question: "다음 중 평균임금과 통상임금에 대한 설명으로 가장 적합하지 않은 것은? (다툼이 있는 경우에는 판례에 의함)",
+        difficulty_score: 38,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 원칙적으로 평균임금을 기초로 산정하여야 하는 사유로는 퇴직금, 휴업수당, 재해보상금, 감급의 제한액 등이 있다. 이 외에도 산재보험법상의 보험급여와 고용보험법상의 구직급여도 평균임금을 기초로 산정한다.",
+          "② 평균임금을 산정하여야 할 사유가 발생한 날이란 퇴직금에 관해서는 퇴직하는 날, 휴업수당에 관해서는 휴업 기간의 초일, 재해보상에 관해서는 사상의 원인인 사고발생일 또는 진단에 의하여 질병의 발생이 확인된 날, 감급의 제한액에 관해서는 제재의 의사표시가 상대방에게 도달한 날이다.",
+          "③ 통상임금이란 근로자에게 정기적이고 일률적으로 소정 또는 총 근로에 대하여 지급하기로 정한 시간급 금액·일급금액·주급금액·월급금액 또는 도급금액을 말한다.",
+          "④ 판례에 따르면 성질상 근로기준법상의 통상임금에 속하는 임금을 통상임금에서 제외하기로 노사 간에 합의하였다면, 노사자치원칙에 따라 그 합의는 효력이 있다."
+        ],
+        answer: [4],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.187",
+        explanation: [ 
+        "④ 근기법상 통상임금에 속하는 임금을 제외하기로 한 노사합의의 효력은 없음, 근기법에서 정한 기준에 미달된 부분에 대해 무효",
+        ],
+        keypoint: [ 
+        "<strong>* 평균임금 및 통상임금은 다른 수당 등을 산정하기 위한 ‘도구개념’</strong>",
+
+        "<strong>* 평균임금 개념 및 산정방법</strong>",
+        "- '산정하여야 할 사유가 발생한 날' 이전 3개월에 지급된 임금총액을 그 기간의 총 일수로 나눔<br>",
+
+        "<strong>* 평균임금 기준으로 산정하는 임금</strong>",
+        "- 퇴직금 : 3개월 평균임금",
+        "- 휴업수당 : 평균임금의 70%(통상임금 보다 적으면 통상임금)",
+        "- 연차유급휴가임금 : 평균임금 또는 통상임금",
+        "- 재해보상금 : 장애급여, 유족급여 등 평균임금의 00일분",
+        "- 감급의 제한 : 1회액이 평균임금의 1/2, 총액이 1임금지급기 임금총액의 1/10 초과 금지",
+
+        "<strong>* 평균임금 산정시 제외되는 기간</strong>",
+
+        "<strong>* 통상임금 개념</strong>",
+        "- 근로자에게 ‘정기적’이고 ‘일률적’으로 ‘소정근로’ 또는 총 근로에 대하여 지급하기로 정한 시간급 금액, 일급 금액, 주급 금액, 월급 금액 또는 도급 금액",
+
+        "<strong>* 통상임금 기준으로 산정하는 임금</strong>",
+        "- 해고예고수당 : 통상임금 30일분", 
+        "- 연장·야간·휴일근로 가산임금 : 통상임금의 50% 가산", 
+        "- 연차유급휴가임금 : 평균임금 또는 통상임금", 
+        "- 휴업수당 : 평균임금의 70%가 통상임금 보다 적은 경우",
+ 
+        "<strong>* 통상임금 전원합의체 판례 변경</strong>",
+        "- 고정성 요건(재직기준) 폐기"
+        ]
+      },
+{
+        year: 2025,
+        round: 39,
+        number: 37,
+        part: 'part2',
+        chapter: 'ch29',
+        question: "다음 중 임금지급의 원칙과 관련한 설명으로 가장 적합하지 않은 것은? (다툼이 있는 경우에는 판례에 의함)",
+        difficulty_score: 34,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 근로기준법에 따라 임금은 전액을 지급해야 한다. 다만 법령 또는 단체협약, 취업규칙, 근로계약에 특별한 규정이 있는 경우에는 임금의 일부를 공제할 수 있다.",
+          "② 임금은 통화로 지급해야 한다. 통화란 국내에서 강제 통용력이 있는 화폐를 의미하므로 외국통화는 포함되지 않는다. 상품교환권·어음·수표·주식 등은 통화가 아니므로 허용되지 않는다. 다만, 은행 발행 자기앞 수표는 현금과 같이 통용되므로 허용된다.",
+          "③ 임금은 근로자에게 직접 지급되어야 하므로, 친권자나 후견인, 근로자의 위임을 받은 대리인에게 지급하는 것은 직접지급 원칙에 위배되나, 근로자의 가족 등 단순 심부름꾼, 근로자가 지정한 은행의 예금계좌에 입금하는 것은 직접지급의 원칙에 위배되지 않는다.",
+          "④ 임금은 매월 1회 이상 일정한 날짜를 정하여 지급하여야 하나, 임시로 지급되는 임금, 수당 그 밖에 이에 준하는 것과 대통령령으로 정하는 임금에 대하여는 정기지급 원칙이 적용되지 않는다."
+        ],
+        answer: [1],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.194",
+        explanation: [ 
+        "① 전액지급원칙의 예외는 법령, 단체협약에 특별한 규정이 있는 경우로 취업규칙, 근로계약으로는 전액지급원칙의 예외가 될 수 없음",
+        ],
+        keypoint: [ 
+        "<strong>* 임금지급 4대 원칙</strong>",
+        "① <strong>전액지급원칙</strong>: 전액지급",
+        "(예외) 법령, 단체협약",
+        "* 임금채권 상계 : 금지원칙 / 근로자의 상계요청이나 동의, 계산착오로 초과지급된 경우 가능",
+        "② <strong>통화지급원칙</strong>: 통화로 지급(국내 강제통용력 있는 화폐)",
+        "은행발행 자기앞수표는 가능 / 외국통화, 상품교환권, 어음, 수표, 주식은 안됨",
+        "(예외) 법령 또는 단체협약 규정",
+        "③ <strong>직접지급원칙</strong>: 근로자에게 직접 지급",
+        "친권자, 후견인 지급도 위반 / 단순 사자지급이나 지정계좌 지급은 가능",
+        "④ <strong>정기지급원칙</strong>: 매월 1회 이상 일정한 날짜를 정해 지급",
+        "(예외) 임시로 지급되는 임금, 수당",
+        "1월 초과 정근수당, 1월 초과 근속수당, 1월 초과 장려금·능률수당·상여금, 기타 부정기적 수당",
+        "<strong>* 위반시</strong>",
+        "- 벌칙적용, <strong>반의사불벌죄</strong>",
+        "- 지연이자 5% → <strong>25.10.23부터 재직자의 경우에도 연 20% 지연이자</strong> 적용"
+        ]
+      },
+{
+        year: 2025,
+        round: 39,
+        number: 38,
+        part: 'part2',
+        chapter: 'ch29',
+        question: "다음 중 최저임금과 관련된 설명으로 가장 적합하지 않은 것은?",
+        difficulty_score: 34,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 최저임금법은 근로자의 생계비, 유사 근로자의 임금, 노동생산성 및 소득분배율 등을 고려하여 정한다. 이 경우 사업의 종류별로 구분하여 정할 수 있다. 최저임금법에 따라 고용노동부 장관은 매년 8월 5일까지 최저임금액을 결정하며, 다음 연도 1월 1일부터 효력이 발생한다.",
+          "② 최저임금에 산입되는 임금의 범위에는 단체협약·취업규칙 또는 근로계약에 임금항목으로서 지급근거가 명시되어 있거나 관례에 따라 지급하는 임금 또는 수당, 매월 1회 이상 정기적으로 지급하는 임금 외의 임금 등이 포함된다.",
+          "③ 동거하는 친족만을 사용하는 사업과 가사사용인, 선원법의 적용을 받는 선원 및 선원을 사용하는 선박의 소유자에게는 최저임금의 적용이 제외된다.",
+          "④ 사용자가 근로자에게 최저임금 이상의 임금을 지급하지 않을 경우에는 3년 이하의 징역 또는 2천만원 이하의 벌금에 처하거나 이 두 가지를 병과할 수 있다. 최저임금을 이유로 종전의 임금 수준을 저하시킨 경우에도 최저임금 위반과 똑같은 처벌을 받게 된다."
+        ],
+        answer: [2],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.201",
+        explanation: [ 
+        "② 최저임금은 매월 1회 이상 지급하는 임금만 포함(1개월 초과 산정 및 지급임금은 제외)되므로 매월 1회 이상 정기적으로 지급하는 임금 '외의 임금'은 제외", 
+        "① 최저임금법상 사업의 종류별로 구분하여 결정할 수 있다고 규정되어 있음, 다만 현재까지 사업별로 정해진 적은 없고 단일 최저임금이 적용되어 옴"
+        ],
+        keypoint: [ 
+        "<strong>* 최저임금 결정절차</strong>",
+        "- 최저임금위원회 심의 → 고용노동부 장관 8월 5일 결정 → 1.1부터 효력",
+        "<strong>* 최저임금</strong>",
+        "- 매월 1회 이상 정기적으로 지급하는 임금",
+        "- 2025년 시급 10,030 원, 월 2,096,270 원(주 40시간)",
+        "<strong>* 최저임금 포함 임금 및 제외임금</strong>",
+        "- 매월 지급 상여금 및 식비 등 복리후생적 금품 2024년부터 전액 산입",
+        "<strong>* 수습근로자 감액</strong>",
+        "- 수습 3개월 최저임금의 90% 감액 가능",
+        "- 1년 이상 근로계약시 감액 가능, 단순노무업무 감액 불가"
+        ]
+      },
+     {
+        year: 2025,
+        round: 39,
+        number: 39,
+        part: 'part2',
+        chapter: 'ch30',
+        question: "다음 중 근로시간과 관련된 설명으로 옳은 것의 개수는? (다툼이 있는 경우에는 판례에 의함)",
+        difficulty_score: 39,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+detail: [
+`<div style="border:2px solid #444; border-radius:5px; padding:16px; background:#fff; margin:10px 0; font-family:'Malgun Gothic',Dotum,sans-serif; line-height:1.6;">
+  <div style="margin-bottom:12px;">
+    <strong>가.</strong> 근로기준법상 근로시간이란 근로자가 사용자의 지휘·감독 아래 근로계약상의 근로를 제공하는 시간, 즉 실근로시간을 의미하므로 근로시간을 산정함에 있어 작업을 위하여 근로자가 사용자의 지휘·감독 아래 있는 대기시간 등은 근로시간으로 보지 않는다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>나.</strong> 15세 이상 18세 미만인 자의 근로시간은 1일에 7시간, 1주에 35시간을 초과하지 못한다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>다.</strong> 당사자 간에 합의하면 1주에 12시간을 한도로 근로기준법 제50조의 근로시간(1주 40시간, 1일 8시간)을 연장할 수 있으나, 구두에 의한 합의는 인정되지 않으므로 서면에 의한 합의가 필요하다.
+  </div>
+  <div>
+    <strong>라.</strong> 사용자는 특별한 사정이 있는 경우에는 고용노동부 장관의 인가와 근로자의 동의를 얻어 1주에 12시간 연장된 근로시간을 추가로 연장할 수 있다.
+  </div>
+</div>`
+],  
+        choices: [
+          "① 1개",
+          "② 2개",
+          "③ 3개",
+          "④ 4개"
+        ],
+        answer: [2],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.206",
+        explanation: [ 
+        "가. (X) 사용자의 지휘·감독 아래 있는 대기시간은 근로시간에 해당(법규정)",
+        "나. (○) 연소자 근로시간",
+        "다. (X) 구두합의, 취업규칙 등 포괄적 동의도 가능", 
+        "라. (○) 특별연장근로"
+        ],
+        keypoint: [ 
+        "<strong>* 근로시간</strong>",
+        "- 사용자의 지휘·감독 아래 근로계약상 근로제공 시간(정의에 대한 법규정은 없음)",
+        "-  대기시간도 근로시간에 해당(법규정)",
+        "<strong>- 일반근로자</strong> : 1일 8시간, 1주 40시간 / 1주 12시간 연장",
+        "<strong>- 연소자</strong> : 1일 7시간, 1주 35시간 / 1일 1시간, 1주 5시간 연장",
+        "<strong>- 유해위험작업</strong> :  1일 6시간, 1주 34시간"
+        ]
+      },
+      {
+        year: 2025,
+        round: 39,
+        number: 40,
+        part: 'part2',
+        chapter: 'ch30',
+        question: "다음 중 연차유급휴가와 관련된 내용으로 가장 적합하지 않은 것은? (다툼이 있는 경우에는 판례에 의함)",
+        difficulty_score: 32,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+        "① 연차유급휴가는 일정한 법적 요건(출근율)을 갖추면 법률상 당연히 발생하는 권리이므로, 근로자의 청구에 의하여 권리가 발생하는 것은 아니다.",
+        "② 판례에 따르면 부당해고 기간의 출근율은 연간 소정근로일수에서 부당해고 기간 일수를 제외한 나머지 일수를 기준으로 하여 근로자의 출근율을 산정하여 연차유급휴가 취득 요건의 충족 여부를 판단해야 한다.",
+        "③ 판례에 따르면 징계처분으로서의 정직, 직위해제 기간은 비록 근로의무가 면제되는 기간이긴 하지만 근로자의 귀책사유에 의한 것이기 때문에 결근으로 처리할 수 있다.",
+        "④ 가산휴가를 포함한 총 휴가 일수는 25일을 한도로 하며, 가산휴가청구권은 산정 대상 기간 중의 출근율을 기준으로 발생하므로 산정 대상 기간 이전의 출근율은 고려하지 않는다. "
+      ],
+        answer: [2],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.215",
+        explanation: [ 
+        "② 부당해고 기간은 출근으로 처리"
+      ],
+        keypoint: [
+        "<strong>* 연차유급휴가</strong>",
+        "- 법정휴가로 소정근로일에 근로제공 의무를 면제해주는 휴가",
+        "<strong>* 발생요건</strong>",
+        "- 1년 미만자 1개월 '개근'",
+        "- 1년 이상자 출근율 80% 이상",
+        "- 출근율 휴일 등 제외 소정근로일 기준",
+        "- 출근율 산정시 출산휴가, 업무상 질병.부상으로 휴업한 기간, 육아휴직기간 등은 출근으로 간주",
+        "<strong>* 발생일</strong>",
+        "- 1년 미만자 1개월 개근시 1일 – 총11일",
+        "- 계속근로 3년이상자 2년에 1일 가산",
+        "- 최대 한도 25일",
+        `<div class="overflow-x-auto mt-2">
+        <table class="table-auto border border-gray-300 text-sm text-center w-full">
+        <thead class="bg-gray-100">
+          <tr>
+            <th class="border border-gray-300 px-2 py-1">1년 미만 근속</th>
+            <th class="border border-gray-300 px-2 py-1">1</th>
+            <th class="border border-gray-300 px-2 py-1">2</th>
+            <th class="border border-gray-300 px-2 py-1">3</th>
+            <th class="border border-gray-300 px-2 py-1">4</th>
+            <th class="border border-gray-300 px-2 py-1">5</th>
+            <th class="border border-gray-300 px-2 py-1">6</th>
+            <th class="border border-gray-300 px-2 py-1">7</th>
+            <th class="border border-gray-300 px-2 py-1">…</th>
+            <th class="border border-gray-300 px-2 py-1">21년 근속~</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="border border-gray-300 px-2 py-1">+1일씩<br>(11일)</td>
+            <td class="border border-gray-300 px-2 py-1">15</td>
+            <td class="border border-gray-300 px-2 py-1">15</td>
+            <td class="border border-gray-300 px-2 py-1">16</td>
+            <td class="border border-gray-300 px-2 py-1">16</td>
+            <td class="border border-gray-300 px-2 py-1">17</td>
+            <td class="border border-gray-300 px-2 py-1">17</td>
+            <td class="border border-gray-300 px-2 py-1">18</td>
+            <td class="border border-gray-300 px-2 py-1">…</td>
+            <td class="border border-gray-300 px-2 py-1">25일</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>`,
+    "<strong>*1년 근무 후 퇴직시 11일만</strong>",
+    "1년차 15일 발생하지 않음(1년+1일 근무해야 15일 발생)",
+    "→ 1개월 미만, 1년 이상자도 동일(6개월 근무 후 퇴직시 5일)"
+  ]
+},
+{
+        year: 2025,
+        round: 39,
+        number: 41,
+        part: 'part2',
+        chapter: 'ch32',
+        question: "다음 중 취업규칙 및 취업규칙 불이익변경에 관하여 옳은 것의 개수는? (다툼이 있는 경우에는 판례에 의함)",
+        difficulty_score: 34,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+detail: [
+`<div style="border:2px solid #444; border-radius:5px; padding:16px; background:#fff; margin:10px 0; font-family:'Malgun Gothic',Dotum,sans-serif; line-height:1.6;">
+  <div style="margin-bottom:12px;">
+    <strong>가.</strong> 근로기준법 제93조에 따른 취업규칙의 필수기재사항에는 업무의 시작과 종료 시각, 가족수당의 계산·지급방법에 관한 사항, 상여 및 최저임금에 관한 사항 등이 있다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>나.</strong> 근로기준법에 따라 사용자는 작성된 또는 변경된 취업규칙에 근로자집단의 의견을 기입한 서면을 첨부하여 고용노동부 장관에게 작성일로부터 15일 이내에 신고하여야 한다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>다.</strong> 사용자가 취업규칙을 불이익하게 변경하는 경우에는 근로자집단의 동의를 얻어야 하며, 과반수 노동조합의 동의는 노동조합 소속 근로자 과반수의 동의를 의미한다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>라.</strong> 근로자에게 불이익하게 취업규칙을 변경하는 경우 근로자집단의 동의를 받지 못한 경우, 취업규칙 변경으로서의 효력이 없다. 이때 그 변경에 개인적으로 동의한 근로자에 대하여도 효력이 없다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>마.</strong> 사용자는 취업규칙의 작성 또는 변경에 관하여 당해 사업 또는 사업장에 근로자의 과반수로 조직된 노동조합이 있는 경우에는 그 노동조합, 근로자의 과반수로 조직된 노동조합이 없는 경우에는 근로자의 과반수의 의견을 들어야 한다. 사용자가 의견 청취 의무를 위반하면 벌칙이 적용되고, 취업규칙은 무효가 된다.
+  </div>
+</div>`
+],  
+        choices: [
+          "① 2개",
+          "② 3개",
+          "③ 4개",
+          "④ 5개"
+        ],
+        answer: [1],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.231",
+        explanation: [ 
+        "가. (○)", 
+        "나. (X) 취업규칙 신고기한 등의 제한은 법에 규정이 없음, 15일 이내(X)", 
+        "다. (X) 과반수 노조가 있는 경우 ‘노조 대표자’의 동의",  
+        "라. (○)", 
+        "마.  (X) 불이익하지 않은 취업규칙 변경시 의견청취의무 위반에 벌칙은 적용되나, 취업규칙의 효력은 있음"
+        ],
+        keypoint: [ 
+        "<strong>* 취업규칙 필수 기재사항</strong>",
+        "1. 업무의 시작과 종료 시각, 휴게시간, 휴일, 휴가 및 교대 근로에 관한 사항",
+        "2. 임금의 결정ㆍ계산ㆍ지급 방법, 임금의 산정기간ㆍ지급시기 및 승급(昇給)에 관한 사항",
+        "3. 가족수당의 계산ㆍ지급 방법에 관한 사항",
+        "4. 퇴직에 관한 사항",
+        "5. 「근로자퇴직급여 보장법」 제4조에 따라 설정된 퇴직급여, 상여 및 최저임금에 관한 사항",
+        "6. 근로자의 식비, 작업 용품 등의 부담에 관한 사항",
+        "7. 근로자를 위한 교육시설에 관한 사항",
+        "8. 출산전후휴가ㆍ육아휴직 등 근로자의 모성 보호 및 일ㆍ가정 양립 지원에 관한 사항",
+        "9. 안전과 보건에 관한 사항",
+        "9의2. 근로자의 성별ㆍ연령 또는 신체적 조건 등의 특성에 따른 사업장 환경의 개선에 관한 사항",
+        "10. 업무상과 업무 외의 재해부조(災害扶助)에 관한 사항",
+        "11. 직장 내 괴롭힘의 예방 및 발생 시 조치 등에 관한 사항",
+        "12. 표창과 제재에 관한 사항",
+        "13. 그 밖에 해당 사업 또는 사업장의 근로자 전체에 적용될 사항",
+        ]
+      },
+{
+        year: 2025,
+        round: 39,
+        number: 42,
+        part: 'part2',
+        chapter: 'ch33',
+        question: "다음 중 전직에 관한 설명으로 가장 올바른 것은? (다툼이 있는 경우에는 판례에 의함)",
+        difficulty_score: 36,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 판례에 따르면 근로계약 체결 시 근로자의 직무내용이나 근무지를 특별히 약정한 경우 전직 명령의 정당성은 인사권 행사의 업무상 필요성과 그로 인해 근로자가 입게 될 생활상 불이익을 비교형량하고, 근로자와의 사전협의 등 인사권 행사에 신의칙상 요구되는 절차에 의해 판단해야 한다.",
+          "② 사용자가 근로자에게 정당한 이유 없이 전직을 한 경우, 1년 이하의 징역 또는 1천만원 이하의 벌금에 처할 수 있으며, 해당 근로자는 노동위원회에 신청하여 구제를 받을 수 있고, 법원에 제소하여 사법적 구제를 받을 수 있다.",
+          "③ 판례에 따르면 전직을 함에 있어 근로자 본인과 성실한 협의 등 신의칙상 요구되는 절차를 거쳤는지 여부는 정당한 인사권의 행사 여부를 판단하는 하나의 요소가 되나, 그러한 절차를 거치지 아니하였다는 사정만으로 배치전환 등이 권리남용에 해당하여 당연히 무효가 되는 것은 아니다.",
+          "④ 근로자가 전직에 불응하여 출근 또는 근로제공을 거부하면 징계 또는 해고의 사유가 될 수 있다. 전직이 객관적으로 부당한 것으로 인정되는 경우에도 마찬가지이다."
+        ],
+        answer: [3],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.236",
+        explanation: [ 
+        "① 근로계약 체결시 직무내용이나 근무지를 특별히 약정한 경우에는 ‘근로자 동의’필요", 
+        "② 부당전직시 벌칙은 없음. 노동위원회 부당전직 구제신청가능, 민사소송 가능", 
+        "④ 전직이 객관적으로 부당한 경우 이에 불응한 것이 징계,해고 사유가 될 수 없음"
+        ],
+        keypoint: [ 
+        "<strong>* 전직</strong>",
+        "- 기업내 인사이동으로 직무내용, 근무장소를 변경",
+        "- 사용자의 인사권(사용자의 재량권 인정) / 근로계약시 특정한 경우에는 동의 필요",
+        "<strong>* 전직의 정당성</strong>",
+        "- 1)업무상 필요성",
+        "- 2)생활상 불이익 비교형량",
+        "- 3) 근로자와 성실한 협의(협의 거치지 않았다고 무효가 되지는 않음)"
+        ]
+      },
+{
+        year: 2025,
+        round: 39,
+        number: 43,
+        part: 'part2',
+        chapter: 'ch34',
+        question: "다음 중 해고에 관한 설명으로 가장 적합하지 않은 것은? (다툼이 있는 경우에는 판례에 의함)",
+        difficulty_score: 36,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 근로기준법 제26조에 따르면 사용자는 근로자를 해고하려면 적어도 30일 전에 예고를 하여야 하고, 30일 전에 예고를 하지 아니하였을 때에는 30일분 이상의 통상임금을 지급하여야 한다. 해고예고수당은 근로기준법상의 임금에 해당된다.",
+          "② 사용자가 경영상 이유에 의하여 해고를 하고자 하는 경우에는, 해고를 회피하기 위한 방법 및 해고의 기준 등에 관하여 당해 사업장의 과반수 노동조합 또는 근로자 과반수를 대표하는 자(근로자대표)에 대하여 해고를 하고자 하는 날의 50일 전까지 통보하고 성실하게 협의하여야 한다.",
+          "③ 근로기준법 제23조 제2항에 따르면 사용자는 근로자가 업무상 부상 또는 질병의 요양을 위하여 휴업한 기간과 그 후 30일 동안 또는 산전·산후의 여성이 이 법에 따라 휴업한 기간과 그 후 30일 동안은 해고하지 못한다고 하여 해고 시기 제한 규정을 두고 있다. 다만, 근로기준법 제84조에 규정된 일시보상을 지급하였을 경우 또는 사업을 계속할 수 없게 된 경우에는 해고금지기간 중에도 근로자를 해고할 수 있다.",
+          "④ 사용자는 근로자를 해고하려면 해고 사유와 시기를 서면으로 통지하여야 한다. 이때 징계해고의 경우에는 해고의 실질적 사유가 되는 구체적 사실 또는 비위 내용을 기재하여야 하며 징계대상자가 위반한 단체협약이나 취업규칙의 조문을 나열하는 것으로는 충분하다고 볼 수 없다. 구체적 해고사유를 기재하지 않고 취업규칙 등의 위반 조문만 나열하는 경우, 그 해고는 무효가 된다. "
+        ],
+        answer: [1],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.247",
+        explanation: [ 
+        "① 해고예고수당은 임금에 해당되지 않음",
+        ],
+        keypoint: [ 
+        "<strong>* 해고서면통지 </strong>",
+        "- <strong>'해고사유'</strong> 및 <strong>시기'</strong>를 <strong>'서면'</strong>으로 통지 ",
+        "- 해고사유는 구체적으로 기재(취업규칙 등 위반 조문만 나열은 인정되지 않음)",
+        "- 효력규정 → 위반시 해고 무효",
+        "- 서면통지 시기 제한은 없으나, 30전에 한 경우 해고예고도 인정됨",
+        "<strong>* 해고 금지기간</strong>",
+        "- 산재요양기간+30일, 출산휴가기간+30일, 육아휴직기간",
+        "- 해고금지기간 <strong>위반시 해고는 무효</strong>(사유나 절차의 정당성이 있어도 무효)",
+        "<strong>* 해고예고</strong>",
+        "- 해고하는 경우 30일전 통보 또는 30일분 통상임금",
+        "<strong>- 적용제외</strong> : 계속근로 3개월 미만, 천재지변 등 사업계속 불가능, 근로자 고의로 사업에 막대한 지장이나 재산상 손해(고용노동부령으로 정한 사유)",
+        "- 위반시 벌칙, 해고는 유효"
+        ]
+      },
+{
+        year: 2025,
+        round: 39,
+        number: 44,
+        part: 'part2',
+        chapter: 'ch34',
+        question: "다음 중 부당해고의 구제절차와 관련된 내용으로 적합하지 않은 것의 개수로 옳은 것은? (다툼이 있는 경우에는 판례에 의함) ",
+        difficulty_score: 38,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+detail: [
+`<div style="border:2px solid #444; border-radius:5px; padding:16px; background:#fff; margin:10px 0; font-family:'Malgun Gothic',Dotum,sans-serif; line-height:1.6;">
+  <div style="margin-bottom:12px;">
+    <strong>가.</strong> 근로기준법에서 부당해고 등을 당한 근로자에게 노동위원회에 그 구제를 신청할 수 있는 길을 열어놓았다고 해서 해고 관련 쟁송에 대한 민사소송의 관할권을 박탈한 것은 아니므로, 법원에서 부당해고가 아니라는 판결이 확정된 경우에도 행정적 구제가 가능하다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>나.</strong> 지방노동위원회 또는 특별노동위원회 구제명령 또는 기각결정에 불복이 있는 관계당사자는 그 명령서 또는 결정서의 송달을 받은 날부터 15일 이내에 중앙노동위원회에 재심 신청을 할 수 있다. 동 기간 내에 재심을 신청하지 아니하는 때에는 그 구제명령·기각결정은 확정된다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>다.</strong> 노동위원회는 부당해고 구제신청에 따른 판정·명령 또는 결정이 있기 전까지 관계당사자의 신청 또는 직권에 의하여 화해를 권고하나 화해안을 제시할 수 있다. 관계당사자가 화해안을 수락하여 화해조서를 작성할 경우 민사소송법에 따른 재판상 화해의 효력을 갖게 된다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>라.</strong> 부당해고 구제명령이 내려지면 사용자는 근로자를 원직에 복직시켜야 한다. 여기서 원직복직이란 해고된 근로자를 원래 직무에 복귀시키는 것을 의미한다. 따라서 해고된 근로자의 원래 직무와 다른 직무로 복귀시킬 경우 원직복직 명령을 이행한 것으로 볼 수 없다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>마.</strong> 근로기준법에 따르면 노동위원회의 구제명령을 이행 기한까지 이행하지 않은 사용자에 대하여 3천만원 이하의 이행강제금을 부과한다. 이행강제금은 법원이 부과하며, 법원은 3천만원을 한도로 하여 1년에 2회의 범위 안에서 구제명령이 이행될 때까지 부과할 수 있으며, 부과기간은 2년을 초과할 수 없다.
+  </div>
+</div>`
+],   
+        choices: [
+          "① 1개",
+          "② 2개",
+          "③ 3개",
+          "④ 4개"
+        ],
+        answer: [4],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.254",
+        explanation: [ 
+        "가. (X) 법원에서 판결이 확정된 경우 행정적 구제(노동위원회)는 할 수 없음",
+        "나. (X) 지노위 불복시 “10일”이내 중노위 재심신청",
+        "다. (○)",  
+        "라. (X) 원직복직은 직장 복귀를 의미, 다른 직무 복귀도 원직복직에는 해당(부당전직 문제)",
+        "마.  (X) 이행강제금은 노동위원회에서 부과"
+        ],
+        keypoint: [ 
+        "<strong>* 부당해고 구제절차</strong>",
+        "- 해고, 휴직, 정직, 전직, 감봉, 징벌 등",
+        "- 부당해고가 있었던 날부터 3개월 이내 신청 → 지방노동위원회",
+        "- 지노위 판정 불복시 구제명령 또는 기각결정서 통지받은 날 '10일 이내’ 중노위 구제신청'",
+        "- 중노위 판정 불복시 재심 판정서 송달받은 날 '15일 이내' 행정소송",
+        "<strong>* 이행강제금</strong>",
+        "<strong>* 노동위원회 행정적구제+법원 사법적구제 동시 가능</strong>"
+        ]
+      },
+     {
+        year: 2025,
+        round: 39,
+        number: 45,
+        part: 'part2',
+        chapter: 'ch34',
+        question: "다음 금품청산에 대한 설명 중 다음의 (a), (b), (c), (d), (e), (f), (g)에 들어갈 숫자의 합으로 옳은 것은?",
+        difficulty_score: 43,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+detail: [
+`<div style="border:2px solid #444; border-radius:5px; padding:16px; background:#fff; margin:10px 0; font-family:'Malgun Gothic',Dotum,sans-serif; line-height:1.6;">
+  <div style="margin-bottom:12px;">
+    근로자가 사망 또는 퇴직한 경우에 사용자는 ( (a) )일 이내에 임금·퇴직금·보상금 기타 일체의 금품을 지급해야 한다. 퇴직 또는 사망으로 인하여 근로관계가 종료된 근로자에 대하여 사업주가 임금·퇴직금을 지급사유가 발생한 날부터 ( (a) )일 이내에 지급하지 않았을 경우, 사용자는 ( (b) )일째부터 실제 지불일까지 지연된 일수만큼 연 ( (c) )%의 특별지연이자를 지급해야 한다.
+  </div>
+  <div style="margin-bottom:12px;">
+    고용노동부장관은 근로기준법 제36조, 제43조, 제51조의3, 제52조 제2항 제2호, 제56조에 따른 임금, 보상금, 수당, 그 밖의 모든 금품을 지급하지 아니한 사업주가 명단공개 기준일 이전 ( (d) )년 이내 임금 등을 체불하여 ( (e) )회 이상 유죄가 확정된 자로서 명단공개 기준일 이전 ( (f) )년 이내 임금 등의 체불총액이 ( (g) )천만원 이상인 경우에는 그 인적사항 등을 공개할 수 있다.
+  </div>
+</div>`
+],   
+        choices: [
+          "① 58",
+          "② 60",
+          "③ 62",
+          "④ 64"
+        ],
+        answer: [1],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.260",
+        explanation: [ 
+        "(a) 14",
+        "(b) 15",
+        "(c) 20",   
+        "(d) 3",
+        "(e) 2",
+        "(f) 1",
+        "(g) 3"
+        ],
+        keypoint: [ 
+        "<strong>* 금품청산</strong>",
+        "- 근로자 “사망 또는 퇴직”시 14일 이내 일체의 금품",
+        "- 임금, 퇴직금 뿐 아니라 사용자가 지급하여야 할 모든 금품",
+        "- 14일 이후 연 20% 지연이자",
+        "- 중노위 판정 불복시 재심 판정서 송달받은 날 '15일 이내' 행정소송",
+        "* 금품청산 및 지연이자는 <strong>재직자의 임금체불에는 적용되지 않으나 25.10.23.부터</strong> 근기법 개정으로 연 20% 지연이자 적용",
+        "<strong>* 체불사업주 명단 공개 </strong>"
+        ]
+      },
+    {
+        year: 2025,
+        round: 39,
+        number: 46,
+        part: 'part2',
+        chapter: 'ch36',
+        question: "다음 중 단시간근로자에 관한 설명으로 가장 적합하지 않은 것은?",
+        difficulty_score: 36,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 단시간근로자란 당해 사업장의 동종업무에 종사하는 통상근로자보다 1주간의 소정근로시간이 짧은 근로자를 말한다.",
+          "② 단시간근로자에 대하여는 퇴직급여법의 ‘퇴직급여제도’, 근로기준법 제55조의  ‘유급휴일’ 및 동법 제60조의 ‘연차유급휴가’는 적용되지 않는다.",
+          "③ 사용자는 단시간근로자에 대하여 소정근로시간을 초과하여 근로하게 하는 경우에는 당해 근로자의 동의를 얻어야 하며, 이 경우 1주간에 12시간을 초과하여 근로하게 할 수 없다.",
+          "④ 사용자는 단시간근로자임을 이유로 당해 사업 또는 사업장의 동종 또는 유사한 업무에 종사하는 통상근로자에 비하여 차별적 처우를 하여서는 아니되며, 차별적 처우를 받은 단시간근로자는 노동위원회에 시정 신청을 할 수 있다."
+        ],
+        answer: [2],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.269",
+        explanation: [ 
+        "② 1주 15시간 미만 단시간 근로자(초단시간근로자) 적용제외",
+        "- 퇴직금", 
+        "- 주휴일 및 관공서공휴일", 
+        "- 연차유급휴가"
+        ],
+        keypoint: [ 
+        "<strong>* 단시간근로자</strong>",
+        "- 당해 사업장의 동종업무에 종사하는 통상근로자보다 1주간의 소정근로시간이 짧은 근로자",
+         "<strong>* 단시간근로자 근로조건 결정 원칙</strong>",
+        "- 통상근로자의 근로시간을 기준으로 산정한 비율에 따라 결정",
+         "<strong>* 단시간근로자 초과근로</strong>",
+        "- 근로자 동의로 1주 12시간 한도 초과근로 가능",
+        "- 소정근로시간 초과시 통상임금의 50% 가산(8시간 이내인 경우에도)"
+        ]
+      },
+   {
+        year: 2025,
+        round: 39,
+        number: 47,
+        part: 'part2',
+        chapter: 'ch36',
+        question: "다음 중 근로자파견과 관련한 설명 중 옳은 것만을 고른 것은? (다툼이 있는 경우에는 판례에 의함)",
+       difficulty_score: 43,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+detail: [
+`<div style="border:2px solid #444; border-radius:5px; padding:16px; background:#fff; margin:10px 0; font-family:'Malgun Gothic',Dotum,sans-serif; line-height:1.6;">
+  <div style="margin-bottom:12px;">
+    <strong>가.</strong> 근로자파견사업은 제조업의 직접 생산공정 업무를 제외하고 전문지식·기술·경험 또는 업무의 성질 등을 고려하여 적합하다고 판단되는 업무로서 대통령령이 정하는 업무를 대상으로 한다. 따라서 제조업의 직접 생산공정 업무는 파견이 절대적으로 금지된다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>나.</strong> 파견법 제5조 제1항의 파견허용업무가 아니더라도 출산·질병·부상 등으로 결원이 생긴 경우에는 근로자 파견을 행할 수 있다. 이 경우 파견사업주는 당해 사업 또는 사업장의 근로자대표(과반수 노조 또는 근로자 과반수를 대표하는 자)와 사전에 성실하게 협의하여야 한다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>다.</strong> 사용사업주는 파견대상업무를 위반하여 파견근로자를 사용한 경우, 상시허용업무에서 2년을 초과하거나 일시허용업무에서 그 허용기간을 초과하여 파견근로자를 사용하는 경우, 허가를 받지 않은 파견사업주로 부터 근로자파견의 역무를 제공받은 경우에는 해당 파견근로자를 직접 고용해야 하며, 직접고용의무가 발생하였으나 이를 이행하지 않는 사용사업주는 3천만원 이하의 벌금에 처한다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>라.</strong> 근로자파견기간은 1년을 초과하지 못한다. 그러나 파견사업주·사용사업주·파견근로자간의 합의가 있는 경우에는 파견기간을 연장할 수 있으며, 이 경우 1회를 연장할 때에는 그 연장기간은 1년을 초과하지 못하며, 연장된 기간을 포함한 총파견기간은 2년을 초과하지 못한다. 다만, 고령자고용촉진법 제2조 제1호 규정에 의한 고령자(만 55세 이상)인 파견근로자에 대하여는 2년을 초과하여 근로자파견기간을 연장할 수 있다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>마.</strong> 사용사업주가 직접고용의무를 위반하는 경우 해당 파견근로자를 고용하지 않음으로써 발생하는 손해(고용 의무 발생시점부터 실제 고용 한 날까지 고용하지 않음으로써 발생하는 손해)를 배상해야 한다. 예컨대, 불법파견의 경우, 사용사업주가 고용의무를 이행했더라면 받았을 임금과 사내하청근로자로서 지급받은 임금과의 차액을 배상해야 한다.
+  </div>
+</div>`
+],    
+        choices: [
+          "① 가, 나",
+          "② 나, 다",
+          "③ 다, 라",
+          "④ 라, 마"
+        ],
+        answer: [4],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.271",
+        explanation: [
+        "가. (X) 제조업 직접생산공정은 파견허용 업무는 아니나 출산·질병·부상 등 결원 대체나 일시·간헐적 사유로 파견은 가능함. 따라서 절대금지는 아님", 
+        "나. (X) '사용사업주'가 근로자대표와 협의", 
+        "다. (X) 3천만원 이하의 과태료", 
+        "라. (○)", 
+        "마. (○)"
+        ],
+        keypoint: [ 
+        "<strong>* 파견대상업무</strong>",
+        "- 상시허용업무 : 제조업 직접생산공정 제외 대통령령으로 정한 업무 열거방식",
+        "- 열거된 업무외 금지 / 1년+1년",
+        "- 일시허용업무 : 출산질병 대체, 일시간헐적 필요 / 3개월+3개월",
+        "- 절대금지업무(건설공사현장, 하역업무, 유해위험, 분진, 의료,간호, 여객자동차 운전, 화물자동차 운전)",
+        "- 중노위 판정 불복시 재심 판정서 송달받은 날 “15일 이내” 행정소송",
+        "<strong>* 파견대상업무</strong>",
+        "- 위반시 직접고용의무 / 파견근로자가 명시적으로 반대하는 경우 제외",
+        "- 직접고용의무 위반시 3천만원 이하 과태료"
+        ]
+      },
+    {
+        year: 2025,
+        round: 39,
+        number: 48,
+        part: 'part2',
+        chapter: 'ch36',
+        question: "다음 중 비정규직 차별금지와 관련된 내용으로 가장 옳은 것은? (다툼이 있는 경우에는 판례에 의함)",
+       difficulty_score: 36,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+        choices: [
+          "① 비정규직에 대한 차별금지제도는 국가와 지방자치단체를 포함한 모든 사업 또는 사업장에 적용된다.",
+          "② 차별적 처우를 받은 기간제·단시간·파견근로자는 차별적 처우가 있은 날부터 3개월 이내에 노동위원회에 차별시정 신청을 해야 하며, 이 기간이 경과하면 노동위원회에 시정을 신청할 권리는 소멸하여 그 신청은 각하된다.",
+          "③ 비정규직 근로자가 차별시정신청을 하는 때에는 차별적 처우의 내용을 구체적으로 명시하여야 한다. 차별금지와 관련한 분쟁에 있어서 입증책임은 이를 주장하는 근로자측에 있다.",
+          "④ 노동위원회는 시정신청을 받은 때에는 지체 없이 필요한 조사와 관계 당사자에 대한 심문을 하여야 하며, 조사·심문을 종료하고 차별적 처우에 해당된다고 판정한 때에는 사용자에게 시정 명령을 발하고, 차별적 처우에 해당하지 아니한다고 판정한 때에는 그 시정신청을 기각하는 결정을 하여야 한다."
+        ],
+        answer: [4],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.276",
+        explanation: [ 
+        "① 기간제법은 상시 5인 이상 적용, 단, 국가와 지자체는 상시근로자 관계없이 적용", 
+        "② 3개월 → 6개월", 
+        "③ 근로자가 차별신청 내용 구체적 명시(ㅇ), 입증책임은 사용자 부담"
+        ],
+        keypoint: [ 
+        "<strong>* 비정규직 차별금지</strong>",
+        "<strong>* 비교대상 근로자</strong>",
+        "- 당해 사업 또는 사업장의 동종유사업무 종사자",
+        "- 기간제 ↔ 기간의 정함이 없는 근로자(정규직, 무기계약직)",
+        "- 단시간 ↔ 통상근로자(전일제)", 
+        "- 파견근로자 ↔ 사용사업주 사업 내 근로자",
+         "<strong>* 차별적 처우(차별금지 영역)</strong>",
+        "- '합리적 이유' 없이 불리한 처우",
+        "1) 임금",
+        "2) 정기상여금, 명절상여금 등 정기적으로 지급되는 상여금",
+        "3) <strong>경영성과에 따른 성과금</strong>",
+        "4) 그 밖에 근로조건 및 <strong>복리후생</strong>",
+         "<strong>* 차별적 처우 시정신청(노동위원회 시정 신청)</strong>",
+        "- 차별적 처우가 있은 날부터 6개월 이내(계속되는 차별의 경우 종료일부터 6개월 이내)",
+        "- 차별적 처우 구체적 명시",
+        "- 사용자의 입증책임",
+        "- 조정,중재",
+        "- 시정명령 + 징벌적 배상명령(명백한 고의, 반복의 경우 손해액의 3배 이내 배상 명령)",
+        "- 확정된 시정명령 미이행시 1억 원 이하 과태료"
+        ]
+      },
+   {
+        year: 2025,
+        round: 39,
+        number: 49,
+        part: 'part2',
+        chapter: 'ch31',
+        question: "다음 중 근로자의 가족 돌봄 등을 위한 지원과 관한 설명으로 옳지 않은 것을 모두 고른 것은?",
+        difficulty_score: 49,
+        difficulty_label: 'intermediate',
+        difficulty_tier: 3,   
+detail: [
+`<div style="border:2px solid #444; border-radius:5px; padding:16px; background:#fff; margin:10px 0; font-family:'Malgun Gothic',Dotum,sans-serif; line-height:1.6;">
+  <div style="margin-bottom:12px;">
+    <strong>가.</strong> 사업주는 근로자가 조부모, 부모, 배우자, 배우자의 부모, 자녀 또는 손자녀의 질병, 사고, 노령으로 인하여 그 가족을 돌보기 위한 휴직을 신청하는 경우 이를 허용하여야 한다. 다만, 대체인력의 채용이 불가능한 경우, 정상적인 사업 운영에 중대한 지장을 초래하는 경우, 본인 외에도 조부모의 직계비속 또는 손자녀의 직계존속이 있는 경우 등 대통령령으로 정하는 경우에는 그러하지 아니하다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>나.</strong> 가족 돌봄 휴직기간은 연간 최장 90일로 하며, 이를 나누어 사용할 수 있지만 1회의 기간은 30일 이상이어야 한다. 한편 가족 돌봄 휴가기간은 연간 최장 10일로 하며, 일단위로 사용할 수 있어야 한다. 가족 돌봄 휴가기간은 가족 돌봄 휴직기간에 포함되지 않는다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>다.</strong> 가족 돌봄 휴업기간은 근속기간과 법정 평균임금 산정기간에 포함된다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>라.</strong> 사업주는 근로자가 가족의 질병, 사고, 노령으로 인하여 그 가족을 돌보기 위한 경우, 자신의 질병이나 사고로 인한 부상 등의 사유로 자신의 건강을 돌보기 위한 경우, 55세 이상의 근로자가 은퇴를 준비하기 위한 경우, 학업을 위한 경우 중 하나의 사유로 근로시간의 단축을 신청하는 경우에 이를 허용하여야 한다. 다만, 대체인력의 채용이 불가능하거나 정상적인 사업 운영에 중대한 지장을 초래하는 경우 등 대통령령으로 정하는 경우에는 그러하지 아니하다.
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>마.</strong> 사업주가 근로자에게 근로시간 단축을 허용하는 경우, 단축 후 근로시간은 주당 15시간 이상이어야 하고 35시간을 넘어서는 아니 된다.
+  </div>
+</div>`
+],    
+        choices: [
+          "① 가, 나, 다",
+          "② 가, 나, 마",
+          "③ 나, 다, 마",
+          "④ 다, 라, 마"
+        ],
+        answer: [3],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.228",
+        explanation: [
+        "가. (○) 가족돌봄휴직", 
+        "나. (X) 가족돌봄휴가 기간은 가족돌봄 휴직기간에 포함됨",
+        "다. (X) 근속기간에는 포함, 평균임금산정기간에 제외",
+        "라. (○) 가족돌봄근로시간 단축",
+        "마. (X) 가족돌봄근로시간 단축은 주15시간 이상 30시간 이하", 
+           "*(참고)육아기근로시간 단축은 주15시간~35시간"
+        ],
+        keypoint: [ 
+        "<strong>* 가족돌봄휴직, 가족돌봄휴가, 가족돌봄근로시간단축</strong>",
+        "<strong>* 모성보호 관련 최근 법개정 사항 숙지!!!(정오표 참고)</strong>",
+        "- 출산전후휴가 : 90일, 타대아 120일, <strong>미숙아 100일 추가</strong>",
+        "- 유사산휴가 : <strong>10일</strong>~90일 , <strong>임신 15주 이내 10일</strong>(기존 11주 이내 5일은 삭제 및 통합)",
+        "- 난임치료휴가 : <strong>연간 6일, 최초 2일 유급</strong>(기존 3일, 1일 유급)",
+        "- 육아휴직 : 추가 6개월(부모 모두 3개월 사용, 한부모, 장애아동) / 3회 분할사용(기존 2회)",
+        "- 육아기근로시간단축 : 만12세 이하 or 초등학교 6학년 이하(기존 만8세 or 초등학교 2학년)",
+        "육아휴직 미사용기간 <strong>2배</strong> 가산(기존 육아휴직 미사용기간만큼 가산)",
+        "- 위반시 직접고용의무 / 파견근로자가 명시적으로 반대하는 경우 제외",
+        "- 임신기 근로시간 단축 : 임신 12주 이내, <strong>32주 이후</strong>(기존 36주 이후) "
+        ]
+      },
+   {
+        year: 2025,
+        round: 39,
+        number: 50,
+        part: 'part2',
+        chapter: 'ch29',
+        question: "다음 중 평균임금 산정 시 제외되는 기간에 해당하는 것의 개수로 옳은 것은?",
+       difficulty_score: 28,
+        difficulty_label: 'basic',
+        difficulty_tier: 2,   
+detail: [
+`<div style="border:2px solid #444; border-radius:5px; padding:16px; background:#fff; margin:10px 0; font-family:'Malgun Gothic',Dotum,sans-serif; line-height:1.6;">
+  <div style="margin-bottom:12px;">
+    <strong>가.</strong> 근로기준법 제74조의 규정에 의한 유산·사산휴가기간
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>나.</strong> 남녀고용평등법 제19조의 규정에 의한 육아휴직기간
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>다.</strong> 업무 외 부상·질병 기타의 사유로 인하여 무단결근한 기간
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>라.</strong> 근로계약을 체결하고 수습 중에 있는 근로자가 수습을 시작한 날부터 6개월 이내의 기간
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>마.</strong> 근로기준법 제46조의 규정에 의한 사용자의 귀책사유로 인하여 휴업한 기간
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>바.</strong> 노동조합 및 노동관계조정법 제2조 제6호의 규정에 의한 쟁의행위기간
+  </div>
+  <div style="margin-bottom:12px;">
+    <strong>사.</strong> 병역법·예비군법·민방위기본법에 의한 의무이행을 위하여 휴직한 기간 중 임금을 지급받은 기간
+  </div>
+</div>`
+],    
+        choices: [
+          "① 2개",
+          "② 3개",
+          "③ 4개",
+          "④ 5개"
+        ],
+        answer: [3],
+        answerType: 'all',
+        source: "📖 HRM 전문가 교재 p.188",
+        explanation: [ 
+        "가, 나, 마, 바 (○)", 
+        "다. (X) 무단결근기간은 평균임금 산정시 포함",  
+        "라. (X) 수습 3개월 이내 기간만 제외",
+        "사. (X) 임금을 지급받은 경우 포함"
+        ],
+        keypoint: [ 
+        "<strong>* 평균임금 산정시 제외되는 기간</strong>",
+        "<strong>* 모성보호 관련 최근 법개정 사항 숙지!!!(정오표 참고)</strong>",
+        "- 수습 3개월",
+        "- 휴업기간",
+        "- 출산전후휴가, 유사산휴가 기간",
+        "- 업무상재해로 요양기간",
+        "- 육아휴직기간, 육아기근로시간단축기간",
+        "- 노조법 제2조 6호에 의한 적법한 쟁의행위 기간",
+        "- 병역법,예비군법, 민방위기본법에 의한 휴직기간(임금지급받은 경우 포함)",
+        "- 업무외 부상,질병으로 사용자의 승인을 얻어 휴업한 기간"
+        ]
+      },
+    ];
+
+   /* ============================
+       2) 메타(회차/모드) 기본값
+       - problems 가 비어 있어도 이어풀기 키가 안정적으로 동작하도록 안전장치
+       ============================ */
+    const EXAM_META = {
+      year: 2024,  // ⚠ 필요시 수정(문제 데이터의 year와 동일하게)
+      round: 38,   // ⚠ 필요시 수정(문제 데이터의 round와 동일하게)
+      mode: "exam1"
+    };
+
+    // 진행 상태
+    let currentNumber = 1;
+    let userAnswers = {};   // { [문항번호]: 0-based 인덱스 }
+    let timerInterval = null;
+    let remainingTime = null;
+
+    // 회차별 localStorage key
+    function getYearRound() {
+      // problems[0]가 있으면 그 값을 우선, 없으면 EXAM_META 사용
+      const y = problems[0]?.year ?? EXAM_META.year;
+      const r = problems[0]?.round ?? EXAM_META.round;
+      return { y, r };
+    }
+    function getProgressKey() {
+      const { y, r } = getYearRound();
+      return `hrmProgress_${y}_${r}_${EXAM_META.mode}`;
+    }
+    function getUserAnswersKey() {
+      const { y, r } = getYearRound();
+      return `userAnswers_${y}_${r}_${EXAM_META.mode}`;
+    }
+
+    /* ---------------------------
+       정답 헬퍼
+    ----------------------------*/
+    function getAnswerArray(p) {
+      return Array.isArray(p.answer) ? p.answer.map(Number) : [Number(p.answer)];
+    }
+    function isCorrectChoice(p, userIndex0Based) {
+      if (userIndex0Based === undefined || userIndex0Based === null) return false;
+      const answers = getAnswerArray(p);
+      const hit = new Set(answers).has(userIndex0Based + 1);
+      const type = p.answerType || 'all';
+      if (type === 'any') return hit;
+      return answers.length === 1 && hit;
+    }
+    function getCorrectText(p) {
+      return getAnswerArray(p).map(a => p.choices[a - 1]).join(' / ');
+    }
+
+    /* ---------------------------
+       문제 로드/렌더
+    ----------------------------*/
+    function loadProblem() {
+      if (!problems.length) {
+        // 문제 없을 때 안내
+        document.getElementById("questionNumber").textContent = "문제 데이터가 없습니다";
+        document.getElementById("questionText").textContent = "problems 배열에 데이터를 붙여 넣으세요.";
+        document.getElementById("questionDetail").classList.add("hidden");
+        document.getElementById("choicesForm").innerHTML = "";
+        document.getElementById("prevBtn").disabled = true;
+        const nextBtn = document.getElementById("nextBtn");
+        nextBtn.disabled = true;
+        renderOMR();
+        return;
+      }
+
+      const problem = problems.find(p => p.number === currentNumber) || problems[0];
+      currentNumber = problem.number; // 안전 보정
+
+      const userChoice = userAnswers[problem.number];
+
+      document.getElementById("questionNumber").textContent = `문제 ${problem.number}`;
+      document.getElementById("questionText").textContent = problem.question || "";
+
+      // 상세 설명
+      const detailEl = document.getElementById("questionDetail");
+      if (problem.detail) {
+        if (Array.isArray(problem.detail)) {
+          detailEl.innerHTML = problem.detail.map(line => `<p class="mb-2">${line}</p>`).join("");
+        } else {
+          detailEl.innerHTML = `<p class="mb-2">${problem.detail}</p>`;
+        }
+        detailEl.classList.remove("hidden");
+      } else {
+        detailEl.classList.add("hidden");
+      }
+
+      // 보기 렌더
+      const form = document.getElementById("choicesForm");
+      form.innerHTML = "";
+      (problem.choices || []).forEach((choice, i) => {
+        const id = `choice${problem.number}_${i}`;
+        const checked = userChoice === i ? "checked" : "";
+        form.innerHTML += `
+          <div class="flex items-center">
+            <input type="radio" id="${id}" name="answer" value="${i}" class="mr-2" ${checked}
+                   onchange="onAnswerSelect(${problem.number}, ${i})">
+            <label for="${id}">${choice}</label>
+          </div>
+        `;
+      });
+
+      // 버튼 처리
+      document.getElementById("prevBtn").disabled = currentNumber <= Math.min(...problems.map(p => p.number));
+      const nextBtn = document.getElementById("nextBtn");
+      const maxNum = Math.max(...problems.map(p => p.number));
+      nextBtn.textContent = currentNumber === maxNum ? "제출하기 →" : "다음 문제 →";
+      nextBtn.onclick = currentNumber === maxNum ? submitExam : goToNext;
+
+      updateOMRSelection();
+      saveProgress();
+    }
+
+    function onAnswerSelect(questionNum, choiceIndex) {
+      userAnswers[questionNum] = choiceIndex;
+      updateOMRSelection();
+      saveProgress();
+    }
+
+    function createOMRCard(problem) {
+      const container = document.createElement("div");
+      container.className = "omr-question";
+      container.id = `omr-question-${problem.number}`;
+
+      const qNum = document.createElement("div");
+      qNum.className = "omr-question-number";
+      qNum.textContent = `문제 ${problem.number}`;
+      qNum.onclick = () => {
+        currentNumber = problem.number;
+        loadProblem();
+        scrollToTop();
+      };
+      container.appendChild(qNum);
+
+      const choicesDiv = document.createElement("div");
+      choicesDiv.className = "flex gap-1";
+
+      for (let i = 0; i < (problem.choices?.length || 0); i++) {
+        const choiceBtn = document.createElement("div");
+        choiceBtn.className = "omr-choice";
+        choiceBtn.textContent = `(${String.fromCharCode(9312 + i)})`;
+        choiceBtn.title = problem.choices[i];
+        choiceBtn.onclick = () => {
+          userAnswers[problem.number] = i;
+          currentNumber = problem.number;
+          loadProblem();
+        };
+        choicesDiv.appendChild(choiceBtn);
+      }
+
+      container.appendChild(choicesDiv);
+      return container;
+    }
+
+    function renderOMR() {
+      const omrGrid = document.getElementById("omrGrid");
+      if (!omrGrid) return;
+      omrGrid.innerHTML = "";
+
+      const leftCol = document.createElement("div");
+      const rightCol = document.createElement("div");
+      leftCol.className = "flex flex-col";
+      rightCol.className = "flex flex-col";
+
+      (problems || []).forEach(p => {
+        const card = createOMRCard(p);
+        if (p.number <= 25) leftCol.appendChild(card);
+        else rightCol.appendChild(card);
+      });
+
+      omrGrid.appendChild(leftCol);
+      omrGrid.appendChild(rightCol);
+
+      updateOMRSelection();
+    }
+
+    function updateOMRSelection() {
+      (problems || []).forEach(p => {
+        const userChoice = userAnswers[p.number];
+        const questionDiv = document.getElementById(`omr-question-${p.number}`);
+        if (!questionDiv) return;
+
+        if (p.number === currentNumber) {
+          questionDiv.classList.add("selected");
+          questionDiv.scrollIntoView({ block: "nearest" });
+        } else {
+          questionDiv.classList.remove("selected");
+        }
+
+        questionDiv.querySelectorAll(".omr-choice").forEach(ch => ch.classList.remove("selected"));
+
+        if (userChoice !== undefined) {
+          const choices = questionDiv.querySelectorAll(".omr-choice");
+          if (choices[userChoice]) choices[userChoice].classList.add("selected");
+        }
+      });
+
+      const form = document.getElementById("choicesForm");
+      if (!form) return;
+      const selectedInput = form.querySelector('input[name="answer"]:checked');
+      if (!selectedInput) {
+        const userChoice = userAnswers[currentNumber];
+        if (userChoice !== undefined) {
+          const radio = form.querySelector(`input[value="${userChoice}"]`);
+          if (radio) radio.checked = true;
+        }
+      }
+    }
+
+    /* ---------------------------
+       이동/저장/타이머
+    ----------------------------*/
+    function saveUserAnswer() {
+      const selected = document.querySelector('input[name="answer"]:checked');
+      if (selected && problems.length) {
+        userAnswers[currentNumber] = parseInt(selected.value, 10);
+      }
+    }
+
+    function goToPrev() {
+      if (!problems.length) return;
+      saveUserAnswer();
+      const nums = problems.map(p => p.number).sort((a,b)=>a-b);
+      const idx = nums.indexOf(currentNumber);
+      if (idx > 0) {
+        currentNumber = nums[idx - 1];
+        loadProblem();
+      }
+    }
+
+    function goToNext() {
+      if (!problems.length) return;
+      saveUserAnswer();
+      const nums = problems.map(p => p.number).sort((a,b)=>a-b);
+      const idx = nums.indexOf(currentNumber);
+      if (idx < nums.length - 1) {
+        currentNumber = nums[idx + 1];
+        loadProblem();
+      }
+    }
+
+    function submitExam() {
+      if (!problems.length) return;
+      saveUserAnswer();
+      localStorage.setItem(getUserAnswersKey(), JSON.stringify(userAnswers));
+      showResults();
+    }
+
+    function saveProgress() {
+      // 남은 시간 저장 (mm:ss 파싱)
+      const timerEl = document.getElementById("timer");
+      let remainingSeconds = null;
+      if (timerEl && timerEl.textContent) {
+        const match = timerEl.textContent.match(/(\d{2}):(\d{2})/);
+        if (match) {
+          const [, min, sec] = match;
+          remainingSeconds = parseInt(min, 10) * 60 + parseInt(sec, 10);
+        }
+      }
+
+      const { y, r } = getYearRound();
+      const progress = {
+        year: y,
+        round: r,
+        mode: EXAM_META.mode,
+        current: currentNumber,
+        remainingTime: remainingSeconds,
+        timestamp: Date.now()
+      };
+      localStorage.setItem(getProgressKey(), JSON.stringify(progress));
+      localStorage.setItem(getUserAnswersKey(), JSON.stringify(userAnswers));
+    }
+
+    function saveProgressManual() {
+      saveProgress();
+      const msg = document.getElementById("saveMessage");
+      if (msg) {
+        msg.classList.remove("hidden");
+        setTimeout(() => msg.classList.add("hidden"), 2000);
+      }
+    }
+
+    function startTimer() {
+      const selectEl = document.getElementById("timeSelect");
+      const timerDisplay = document.getElementById("timer");
+      if (!selectEl || !timerDisplay) return;
+
+      const selected = selectEl.value;
+      if (timerInterval) clearInterval(timerInterval);
+
+      if (!selected) {
+        alert("⏱ 시간을 선택하세요.");
+        return;
+      }
+
+      if (remainingTime === null) {
+        remainingTime = parseInt(selected, 10) * 60;
+      }
+
+      timerInterval = setInterval(() => {
+        const min = String(Math.floor(remainingTime / 60)).padStart(2, '0');
+        const sec = String(remainingTime % 60).padStart(2, '0');
+        timerDisplay.textContent = `⏰ ${min}:${sec}`;
+
+        if (--remainingTime < 0) {
+          clearInterval(timerInterval);
+          remainingTime = null;
+          alert("⏰ 시간이 종료되었습니다. 결과 페이지로 이동합니다.");
+          showResults();
+        }
+        // 틱마다 진행 자동 저장
+        saveProgress();
+      }, 1000);
+    }
+
+    function stopTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        const timerDisplay = document.getElementById("timer");
+        if (timerDisplay) timerDisplay.textContent += " ⏸️ (정지됨)";
+        saveProgress();
+      }
+    }
+
+    function resetExam() {
+      if (confirm("정말로 다시 시작하시겠습니까? 모든 기록이 초기화됩니다.")) {
+        localStorage.removeItem(getUserAnswersKey());
+        localStorage.removeItem(getProgressKey());
+        userAnswers = {};
+        currentNumber = problems.length ? Math.min(...problems.map(p=>p.number)) : 1;
+        remainingTime = null;
+        clearInterval(timerInterval);
+        const timerEl = document.getElementById("timer");
+        if (timerEl) timerEl.textContent = "";
+        loadProblem();
+      }
+    }
+
+    function goToStats() {
+      window.location.href = "../stats.html";
+    }
+
+    function scrollToTop() {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // 게시판 이동 (exam1)
+    function goToBoardReport() {
+      const problem = problems.find(p => p.number === currentNumber);
+      const { y, r } = getYearRound();
+      const params = new URLSearchParams({
+        year: problem?.year ?? y,
+        round: problem?.round ?? r,
+        mode: EXAM_META.mode,
+        number: problem?.number ?? currentNumber
+      });
+      window.location.href = `../board.html?${params.toString()}`;
+    }
+
+    /* ---------------------------
+       채점/결과/오답노트/리뷰
+    ----------------------------*/
+function showResults() {
+  if (!problems.length) {
+    alert("문제 데이터가 없어 결과를 확인할 수 없습니다.");
+    return;
+  }
+
+  let correct = 0;
+  const today = (new Date()).toISOString().slice(0, 10);
+  const { y, r } = getYearRound();
+
+  // 1) 기존 기록 불러오기
+  let all = JSON.parse(localStorage.getItem("hrmResultsAll") || "[]");
+  // 2) 같은 시험의 기존 응시 수 파악 → 이번 회차 번호
+  const attemptsForThisExam = all.filter(a => a.year === y && a.round === r && a.mode === EXAM_META.mode);
+  const attemptNo = attemptsForThisExam.length + 1;
+
+  const attempt = {
+    year: y,
+    round: r,
+    mode: EXAM_META.mode,
+    date: today,
+    finishedAt: new Date().toISOString(),
+    attemptNo, // ← 추가: 몇 회차인지 저장
+    answers: problems.map(p => {
+      const ua = userAnswers[p.number];
+      return {
+        problemId: p.number,
+        chapter: p.chapter,
+        userAnswer: ua,
+        correctAnswers: getAnswerArray(p).map(a => a - 1),
+        isCorrect: isCorrectChoice(p, ua)
+      };
+    })
+  };
+
+  // 점수 계산
+  problems.forEach(p => {
+    if (isCorrectChoice(p, userAnswers[p.number])) correct++;
+  });
+  attempt.score = correct * 2;
+
+  // 누적 저장(기존 로직 유지)
+  all.push(attempt);
+  localStorage.setItem("hrmResultsAll", JSON.stringify(all));
+
+      const wrongProblems = problems.filter(p => !isCorrectChoice(p, userAnswers[p.number]));
+      const wrongNotes = JSON.parse(localStorage.getItem("hrmWrongNotes") || "[]");
+      const wrongProblemNums = wrongNotes.map(item => item.problemId);
+
+      let html = `
+        <div class="flex items-start gap-6 max-w-4xl mx-auto">
+          <div class="flex flex-col gap-4 flex-1">
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2">
+              <span>📊 오답 문제 요약</span>
+            </h2>
+            <ul class="space-y-3" style="list-style:none; padding:0; margin:0;">
+      `;
+
+      if (wrongProblems.length === 0) {
+        html += `
+          <li class="result-box correct">
+            <strong>🎉 모든 문제를 맞췄습니다! 축하합니다! 🎉</strong>
+          </li>
+        `;
+      } else {
+        wrongProblems.forEach(p => {
+          const ua = userAnswers[p.number];
+          const userAnswerText = ua !== undefined ? p.choices[ua] : "미응답";
+          const correctText = getCorrectText(p);
+          const alreadySaved = wrongProblemNums.includes(p.number);
+
+          html += `
+            <li class="result-box incorrect">
+              <div class="result-text">
+                <strong>문제 ${p.number} - ❌ 오답</strong><br>
+                <span>➤ 선택: ${userAnswerText}</span><br>
+                <span>✔ 정답: ${correctText}</span>
+              </div>
+              <div class="flex flex-col gap-2 items-end">
+                <button onclick="reviewProblem(${p.number})" class="review-btn w-36 text-center">문제 다시 보기</button>
+                <button onclick="saveWrongNote(${p.number})" class="review-btn w-36 text-center" ${alreadySaved ? "disabled style='opacity:0.6;'" : ""}>
+                  ${alreadySaved ? "오답노트 저장됨" : "오답노트에 저장"}
+                </button>
+              </div>
+            </li>
+          `;
+        });
+      }
+
+      const totalPoints = problems.length * 2;
+      const scoredPoints = correct * 2;
+
+      html += `
+            </ul>
+          </div>
+          <div class="flex flex-col items-center gap-4 sticky top-20 h-fit whitespace-nowrap text-center">
+            <div class="text-lg font-bold flex flex-col items-center gap-1">
+              <span>총 점수:</span>
+              <span class="text-3xl text-red-700">${scoredPoints}</span>
+              <span>/ ${totalPoints}점</span>
+            </div>
+            <button onclick="goToStats()" class="bg-red-700 text-white px-6 py-3 rounded hover:bg-red-800 font-semibold whitespace-nowrap">
+              학습통계로
+            </button>
+          </div>
+        </div>
+      `;
+
+      const mainEl = document.querySelector("main");
+      if (mainEl) mainEl.innerHTML = html;
+    }
+
+    function saveWrongNote(num) {
+      const p = problems.find(prob => prob.number === num);
+      if (!p) return;
+
+      const ua = userAnswers[p.number];
+      let notes = JSON.parse(localStorage.getItem("hrmWrongNotes") || "[]");
+      if (notes.some(item => item.problemId === p.number)) return;
+
+      let keypointText = Array.isArray(p.keypoint) ? p.keypoint.join("<br>") : (p.keypoint || "");
+
+      notes.push({
+        problemId: p.number,
+        chapter: p.chapter,
+        question: p.question,
+        choices: p.choices,
+        source: p.source,
+        explanation: p.explanation,
+        keypoint: keypointText,
+        userAnswer: ua,
+        correctAnswers: getAnswerArray(p).map(a => a - 1),
+        correctAnswerText: getCorrectText(p),
+        savedAt: new Date().toISOString()
+      });
+      localStorage.setItem("hrmWrongNotes", JSON.stringify(notes));
+      alert(`문제 ${p.number} 오답노트에 저장되었습니다.`);
+      showResults();
+    }
+
+    function reviewProblem(n) {
+      const p = problems.find(pp => pp.number === n);
+      if (!p) return;
+
+      const correctAnswerText = getCorrectText(p);
+      const detailHtml = Array.isArray(p.detail)
+        ? p.detail.map(line => `<p class="mb-4 text-sm text-gray-600 whitespace-pre-line">${line}</p>`).join('')
+        : (p.detail ? `<p class="mb-4 text-sm text-gray-600 whitespace-pre-line">${p.detail}</p>` : '');
+
+      let explanationHtml = "해설 없음";
+      if (Array.isArray(p.explanation)) {
+        explanationHtml = p.explanation.join("<br>");
+      } else if (typeof p.explanation === "string") {
+        explanationHtml = p.explanation.replace(/^〈해설〉\s*/, '');
+      }
+
+      let html = `
+        <div class="max-w-3xl mx-auto p-4 bg-white rounded shadow">
+          <h2 class="text-xl font-bold mb-4">문제 ${p.number}</h2>
+          <p class="mb-2 text-lg leading-relaxed whitespace-pre-line">${p.question}</p>
+          ${detailHtml}
+
+          <ul class="no-bullet mt-1 space-y-1 text-base">
+            ${(p.choices || []).map((choice) => `<li>${choice}</li>`).join("")}
+          </ul>
+
+          <div class="bg-blue-100 px-4 py-2 mb-2 border-l-4 border-blue-400 rounded text-base font-bold flex items-center gap-2">
+            <span class="text-blue-700">정답:</span>
+            <span class="text-blue-700">${correctAnswerText}</span>
+          </div>
+
+          <div class="bg-gray-100 px-4 py-2 mb-2 border rounded flex items-center gap-2 text-base">
+            <span><strong>교재:</strong> ${p.source || "출처 없음"}</span>
+          </div>
+
+          <div class="bg-yellow-100 px-4 py-2 mb-2 border-l-4 border-yellow-400 rounded text-base leading-relaxed whitespace-pre-line">
+            <strong>해설</strong><br>
+            ${explanationHtml}
+          </div>
+
+          ${Array.isArray(p.keypoint) && p.keypoint.length ? `
+            <div class="bg-green-100 px-4 py-2 border-l-4 border-green-400 rounded text-base leading-relaxed whitespace-pre-line">
+              <strong>핵심 포인트</strong>
+              <ul class="no-bullet mt-1 space-y-1">
+                ${p.keypoint.map(k => `<li>${k}</li>`).join("")}
+              </ul>
+            </div>
+          ` : ""}
+
+          <div class="mt-6 flex justify-end">
+            <button onclick="showResults()" class="bg-red-700 text-white px-5 py-2 rounded hover:bg-red-800 transition font-semibold">
+              결과로 돌아가기
+            </button>
+          </div>
+        </div>
+      `;
+
+      const mainEl = document.querySelector("main");
+      if (mainEl) mainEl.innerHTML = html;
+    }
+
+    /* ---------------------------
+       onload 초기화
+    ----------------------------*/
+    window.onload = function () {
+      // 저장된 진행상태 복구
+      const saved = JSON.parse(localStorage.getItem(getProgressKey()) || "null");
+      if (saved && saved.mode === EXAM_META.mode) {
+        // 문제 배열이 있는 경우에만 current 보정
+        if (problems.length) {
+          const nums = problems.map(p => p.number).sort((a,b)=>a-b);
+          currentNumber = nums.includes(saved.current) ? saved.current : nums[0];
+        } else {
+          currentNumber = saved.current || 1;
+        }
+        if (typeof saved.remainingTime === "number") {
+          remainingTime = saved.remainingTime;
+        }
+      }
+
+      const storedAnswers = localStorage.getItem(getUserAnswersKey());
+      if (storedAnswers) {
+        userAnswers = JSON.parse(storedAnswers);
+      }
+
+      renderOMR();
+      loadProblem();
+      startTimer();
+    };
+</script>
+</body>
+</html>

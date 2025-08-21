@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>기출문제 선택 - HRM 전문가 역량시험</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100">
+  <!-- 헤더 -->
+  <header class="bg-white shadow-sm sticky top-0 z-10">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+      <h1 class="text-2xl font-bold text-blue-600">HRM 전문가 역량시험</h1>
+      <div class="space-x-4">
+        <a href="login.html" class="text-sm text-gray-700 hover:underline">로그인</a>
+        <a href="signup.html" class="text-sm bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">회원가입</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- 본문 -->
+  <main class="flex items-center justify-center min-h-[calc(100vh-160px)] px-4">
+    <div class="bg-white p-8 rounded shadow max-w-md w-full text-center">
+      <h2 class="text-2xl font-bold mb-6">기출문제 선택</h2>
+
+      <div class="text-left mb-4">
+        <label class="block text-sm font-medium mb-1">연도</label>
+        <select id="year" class="w-full border px-4 py-2 rounded">
+          <option value="">연도를 선택하세요</option>
+          <option value="2025">2025</option>
+          <option value="2024">2024</option>
+          <option value="2023">2023</option>
+          <option value="2022">2022</option>
+          <option value="2021">2021</option>
+        </select>
+      </div>
+
+      <div class="text-left mb-4">
+        <label class="block text-sm font-medium mb-1">회차</label>
+        <select id="round" class="w-full border px-4 py-2 rounded">
+          <option value="">먼저 연도를 선택하세요</option>
+        </select>
+      </div>
+
+      <div class="text-left mb-6">
+        <label class="block text-sm font-medium mb-1">문제풀이 방법</label>
+        <select id="mode" class="w-full border px-4 py-2 rounded">
+          <option value="">문제풀이 방법을 선택하세요</option>
+           <option value="practice1">연습모드1: 정답, 해설이 바로 보임</option>
+           <option value="practice2">연습모드2: 정답/해설 버튼 클릭 후 확인</option>
+           <option value="exam1">시험모드1: 정답, 해설 없음</option>
+        </select>
+      </div>
+
+      <button onclick="goSolve()" class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700 font-semibold">
+        문제 풀기
+      </button>
+
+      <!-- 홈으로 돌아가기 버튼 추가 -->
+      <a href="index.html"
+      class="block w-full mt-3 bg-gray-600 text-white py-2 rounded hover:bg-gray-700 font-semibold text-center">
+      홈으로 돌아가기
+      </a>
+    </div>
+  </main>
+
+  <!-- 푸터 -->
+  <footer class="bg-gray-100 py-6 text-center text-sm text-gray-500">
+    © 2025 HRM AI 해설기. 모든 권리 보유. |
+    <a href="admin/login.html" class="underline text-blue-500">관리자 로그인</a>
+  </footer>
+
+  <script>
+    const roundData = {
+      "2025": [39],
+      "2024": [36, 37, 38],
+      "2023": [33, 34, 35],
+      "2022": [30, 31, 32],
+      "2021": [27, 28, 29]
+    };
+
+    document.getElementById("year").addEventListener("change", function() {
+      const round = document.getElementById("round");
+      const selectedYear = this.value;
+      round.innerHTML = "";
+
+      if (selectedYear && roundData[selectedYear]) {
+        roundData[selectedYear].forEach(r => {
+          const option = document.createElement("option");
+          option.value = r;
+          option.textContent = r + "회";
+          round.appendChild(option);
+        });
+      } else {
+        round.innerHTML = '<option value="">먼저 연도를 선택하세요</option>';
+      }
+    });
+
+    function goSolve() {
+      const year = document.getElementById("year").value;
+      const round = document.getElementById("round").value;
+      const mode = document.getElementById("mode").value;
+
+      if (!year || !round || !mode) {
+        alert("연도, 회차, 문제풀이 방법을 모두 선택해주세요.");
+        return;
+      }
+
+      window.location.href = `solve/solve_${year}_${round}_${mode}.html`;
+    }
+  </script>
+</body>
+</html>

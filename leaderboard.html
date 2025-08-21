@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>🏆 리더보드</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 text-gray-800">
+  <main class="max-w-2xl mx-auto py-10 px-4">
+    <h2 class="text-2xl font-bold mb-4 text-center text-blue-700">🏆 리더보드</h2>
+    <div id="leaderboardSummary" class="mb-8"></div>
+
+    <div class="mb-10">
+      <h2 class="text-xl font-bold text-yellow-600 mb-4 text-center">문제를 가장 많이 푼 사용자</h2>
+      <ol id="leaderList" class="bg-white rounded shadow p-4 space-y-2 text-sm list-decimal list-inside"></ol>
+    </div>
+    <div class="mb-10">
+      <h2 class="text-xl font-bold text-blue-600 mb-4 text-center">정답률 랭킹</h2>
+      <ol id="accuracyList" class="bg-white rounded shadow p-4 space-y-2 text-sm list-decimal list-inside"></ol>
+    </div>
+    <div class="mb-10">
+      <h2 class="text-xl font-bold text-green-600 mb-4 text-center">연속 학습일 랭킹</h2>
+      <ol id="streakList" class="bg-white rounded shadow p-4 space-y-2 text-sm list-decimal list-inside"></ol>
+    </div>
+    <div class="mt-6 text-center">
+      <a href="index.html" class="inline-block bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700">
+        홈으로 돌아가기
+      </a>
+    </div>
+  </main>
+
+  <script>
+    const user = JSON.parse(localStorage.getItem("hrmCurrentUser") || "null");
+    let allResults = JSON.parse(localStorage.getItem("hrmResultsAll") || "[]");
+    if (!allResults.length) allResults = JSON.parse(localStorage.getItem("hrmResults") || "[]");
+    const users = JSON.parse(localStorage.getItem("hrmUsers") || "[]");
+
+    // --- 데이터 구조 보정: answers 형식도 합산
+    let flatResults = [];
+    if (allResults.length && allResults[0].answers) {
+      allResults.forEach(a => {
+        if (a.answers && a.answers.length) {
+          a.answers.forEach(ans => {
+            if (ans.email) flatResults.push(ans);
+            else if (user) flatResults.push({ ...ans, email: user.email });
+          });
+        }
+      });
+    } else {
+      flatResults = allResults;
+    }
+
+    // --- 랭킹 집계 (문제풀이수)
+    const leaderboard = {};
+    flatResults.forEach(r => {
+      if (!r.email) return;
+      leaderboard[r.email] = (leaderboard[r.email] || 0) + 1;
+    });
+    const sorted = Object.entries(leaderboard).sort((a, b) => b[1] - a[1]);
+    const userCount = sorted.length;
+    const myRank = user
+      ? (sorted.findIndex(([email]) => email === user.email) + 1)
+      : null;
+
+    // --- 혼자/여러명/없음 메시지
+    const summaryBox = document.getElementById("leaderboardSummary");
+    let summaryHtml = "";
+
+    if (!userCount) {
+      summaryHtml = `
+        <div class="bg-white rounded shadow p-4 mb-6 text-center">
+          <span class="text-lg text-blue-700 font-bold">${user?.name || "사용자"}</span> 님,
+          <br>
+          <span class="font-bold text-lg">아직 리더보드에 풀이 기록이 없습니다.</span>
+          <br>
+          <span class="text-gray-600">문제 풀이를 시작하면 자동으로 랭킹이 생성됩니다!</span>
+          <div class="mt-2">
+            <a href="select.html" class="underline text-green-700 font-semibold">문제 풀기 시작</a>
+          </div>
+        </div>
+      `;
+    } else if (userCount === 1 && user) {
+      summaryHtml = `
+        <div class="bg-white rounded shadow p-4 mb-6 text-center">
+          <span class="text-lg text-blue-700 font-bold">${user.name}</span> 님,
+          <span class="font-bold text-yellow-700">현재 1위! 👑</span>
+          <br>
+          <span class="text-green-700">내가 곧 리더보드의 주인공! 오늘도 기록을 쌓아보세요.</span>
+          <div class="mt-2 flex justify-center gap-2">
+            <a href="select.html" class="underline text-green-700 font-semibold">문제 더 풀러가기</a>
+            <a href="stats.html" class="underline text-blue-700 font-semibold">내 통계</a>
+          </div>
+        </div>
+      `;
+    } else if (user && myRank > 0) {
+      summaryHtml = `
+        <div class="bg-white rounded shadow p-4 mb-6 text-center">
+          <span class="text-lg text-blue-700 font-bold">${user.name}</span> 님의 현재 랭킹:
+          <span class="text-lg font-bold text-yellow-700">${myRank}위 / ${userCount}명</span>
+          <br>
+          <span class="text-gray-600">1위에 도전해보세요! (${flatResults.filter(r => r.email===user.email).length}문제 풀이)</span>
+          <div class="mt-2 flex justify-center gap-2">
+            <a href="select.html" class="underline text-green-700 font-semibold">문제 더 풀러가기</a>
+            <a href="stats.html" class="underline text-blue-700 font-semibold">내 통계</a>
+          </div>
+        </div>
+      `;
+    }
+    summaryBox.innerHTML = summaryHtml;
+
+    // --- 문제풀이수 랭킹 리스트
+    const list = document.getElementById("leaderList");
+    list.innerHTML = "";
+    if (!userCount) {
+      list.innerHTML = "<p class='text-gray-500'>아직 아무도 문제를 풀지 않았습니다.</p>";
+    } else {
+      sorted.forEach(([email, count], idx) => {
+        const u = users.find(uu => uu.email === email);
+        const name = u?.name || email;
+        const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : "";
+        const isMe = user && user.email === email;
+        list.innerHTML += `
+          <li class="${isMe ? "bg-yellow-50 font-bold text-blue-900 rounded" : ""}">
+            ${medal} ${name} – ${count}문제
+            ${isMe ? " <span class='text-sm text-blue-700'>(내 기록)</span>" : ""}
+          </li>
+        `;
+      });
+    }
+
+    // --- 정답률 랭킹 (10문제 이상 푼 사람만)
+    const accuracyMap = {};
+    flatResults.forEach(r => {
+      if (!r.email) return;
+      if (!accuracyMap[r.email]) accuracyMap[r.email] = { correct: 0, total: 0 };
+      accuracyMap[r.email].total += 1;
+      if (r.userAnswer === r.correctAnswer || r.isCorrect) accuracyMap[r.email].correct += 1;
+    });
+    const accuracyEntries = Object.entries(accuracyMap)
+      .map(([email, stat]) => {
+        const userObj = users.find(u => u.email === email);
+        const rate = stat.total > 0 ? (stat.correct / stat.total * 100).toFixed(1) : 0;
+        return {
+          name: userObj ? userObj.name : email,
+          email,
+          rate,
+          total: stat.total
+        };
+      }).filter(e => e.total >= 10)
+      .sort((a, b) => b.rate - a.rate);
+
+    const accuracyList = document.getElementById("accuracyList");
+    if (!accuracyEntries.length) {
+      accuracyList.innerHTML = "<p class='text-gray-500'>아직 10문제 이상 푼 사용자가 없습니다.</p>";
+    } else {
+      accuracyEntries.forEach((entry, idx) => {
+        const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : "";
+        const isMe = user && entry.email === user.email;
+        accuracyList.innerHTML += `
+          <li class="${isMe ? "bg-yellow-50 font-bold text-blue-900 rounded" : ""}">
+            ${medal} ${entry.name} – 정답률 ${entry.rate}% (${entry.total}문제)
+            ${isMe ? " <span class='text-sm text-blue-700'>(내 기록)</span>" : ""}
+          </li>
+        `;
+      });
+    }
+
+    // --- 연속 학습일 랭킹
+    // date 정보를 flatResults에서 가져오되, YYYY-MM-DD만 추출
+    const streakMap = {};
+    flatResults.forEach(r => {
+      if (!r.email || !r.date) return;
+      const date = r.date.split("T")[0];
+      if (!streakMap[r.email]) streakMap[r.email] = new Set();
+      streakMap[r.email].add(date);
+    });
+
+    function calcMaxStreak(datesSet) {
+      const dates = Array.from(datesSet).sort();
+      let maxStreak = dates.length ? 1 : 0, current = 1;
+      for (let i = 1; i < dates.length; i++) {
+        const prev = new Date(dates[i - 1]);
+        const curr = new Date(dates[i]);
+        const diff = (curr - prev) / (1000 * 60 * 60 * 24);
+        if (diff === 1) {
+          current++;
+          maxStreak = Math.max(maxStreak, current);
+        } else {
+          current = 1;
+        }
+      }
+      return maxStreak;
+    }
+
+    const streakArr = Object.entries(streakMap).map(([email, dateSet]) => {
+      const userObj = users.find(u => u.email === email);
+      return {
+        name: userObj ? userObj.name : email,
+        email,
+        streak: calcMaxStreak(dateSet)
+      };
+    }).filter(s => s.streak > 1)
+      .sort((a, b) => b.streak - a.streak);
+
+    const streakList = document.getElementById("streakList");
+    if (!streakArr.length) {
+      streakList.innerHTML = "<p class='text-gray-500'>연속 학습 기록이 없습니다.</p>";
+    } else {
+      streakArr.forEach((s, idx) => {
+        const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : "";
+        const isMe = user && s.email === user.email;
+        streakList.innerHTML += `
+          <li class="${isMe ? "bg-yellow-50 font-bold text-blue-900 rounded" : ""}">
+            ${medal} ${s.name} – ${s.streak}일 연속 학습
+            ${isMe ? " <span class='text-sm text-blue-700'>(내 기록)</span>" : ""}
+          </li>
+        `;
+      });
+    }
+  </script>
+</body>
+</html>

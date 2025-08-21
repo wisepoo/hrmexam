@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>로그인 - HRM 전문가 AI 해설기</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 text-gray-800">
+  <main class="flex items-center justify-center min-h-screen px-4">
+    <div class="bg-white p-8 rounded shadow max-w-md w-full">
+      <h2 class="text-2xl font-bold mb-6 text-center text-blue-600">로그인</h2>
+
+      <form onsubmit="loginUser(); return false;" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">이메일</label>
+          <input type="email" id="email" class="w-full border px-4 py-2 rounded" required />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">비밀번호</label>
+          <input type="password" id="password" class="w-full border px-4 py-2 rounded" required />
+        </div>
+
+        <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700 font-semibold">
+          로그인
+        </button>
+      </form>
+
+      <p class="text-sm text-center mt-4">
+        계정이 없으신가요?
+        <a href="signup.html" class="text-blue-600 hover:underline">회원가입</a>
+      </p>
+    </div>
+  </main>
+
+  <script>
+    function loginUser() {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+
+      const users = JSON.parse(localStorage.getItem("hrmUsers") || "[]");
+      const user = users.find(u => u.email === email && u.password === password);
+
+      if (!user) {
+        alert("이메일 또는 비밀번호가 올바르지 않습니다.");
+        return;
+      }
+
+      if (!user.approved) {
+        alert("아직 관리자의 승인이 완료되지 않았습니다.");
+        return;
+      }
+
+      localStorage.setItem("hrmCurrentUser", JSON.stringify(user));
+      alert("로그인 성공!");
+      window.location.href = "index.html";
+    }
+  </script>
+</body>
+</html>

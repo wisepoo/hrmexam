@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>회원가입 - HRM 전문가 AI 해설기</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 text-gray-800">
+  <main class="flex items-center justify-center min-h-screen px-4">
+    <div class="bg-white p-8 rounded shadow max-w-md w-full">
+      <h2 class="text-2xl font-bold mb-6 text-center text-blue-600">회원가입</h2>
+
+      <form onsubmit="registerUser(); return false;" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">이름</label>
+          <input type="text" id="name" class="w-full border px-4 py-2 rounded" required />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">이메일</label>
+          <input type="email" id="email" class="w-full border px-4 py-2 rounded" required />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">비밀번호</label>
+          <input type="password" id="password" class="w-full border px-4 py-2 rounded" required />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">비밀번호 확인</label>
+          <input type="password" id="confirmPassword" class="w-full border px-4 py-2 rounded" required />
+        </div>
+
+        <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700 font-semibold">
+          가입하기
+        </button>
+      </form>
+
+      <p class="text-sm text-center mt-4">
+        이미 계정이 있으신가요?
+        <a href="login.html" class="text-blue-600 hover:underline">로그인</a>
+      </p>
+    </div>
+  </main>
+
+  <script>
+    function registerUser() {
+      const name = document.getElementById("name").value.trim();
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const confirmPassword = document.getElementById("confirmPassword").value;
+
+      if (!name || !email || !password || !confirmPassword) {
+        alert("모든 항목을 입력해주세요.");
+        return;
+      }
+
+      if (password !== confirmPassword) {
+        alert("비밀번호가 일치하지 않습니다.");
+        return;
+      }
+
+      const users = JSON.parse(localStorage.getItem("hrmUsers") || "[]");
+      users.push({ name, originalName: name, email, password, approved: false });
+      localStorage.setItem("hrmUsers", JSON.stringify(users));
+
+      window.location.href = "pending.html";
+    }
+  </script>
+</body>
+</html>
